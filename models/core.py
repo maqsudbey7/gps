@@ -87,6 +87,8 @@ class Vehicle(Base, TimestampMixin):
     vehicle_type: Mapped[str | None] = mapped_column(String(50))
     vin: Mapped[str | None] = mapped_column(String(17))
     odometer_km: Mapped[float | None] = mapped_column(Float)
+    fuel_type: Mapped[str | None] = mapped_column(String(20))  # petrol | diesel | methane | propane | electric | hybrid
+    tank_capacity_l: Mapped[float | None] = mapped_column(Float)
     status: Mapped[str] = mapped_column(String(20), default="active")
     note: Mapped[str | None] = mapped_column(Text)
     archived_at: Mapped[datetime | None] = mapped_column(TS)

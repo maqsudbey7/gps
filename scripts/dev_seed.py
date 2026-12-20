@@ -36,7 +36,8 @@ async def main():
                                   ("dispatcher@test.uz", "Test Dispetcher", "dispatcher"), ("viewer@test.uz", "Test Kuzatuvchi", "viewer")):
             s.add(User(email=email, password_hash=h, full_name=name, role_code=role, organization_id=org.id))
         for plate, name, brand, model, imei, phone, (last, first) in TRUCKS:
-            v = Vehicle(organization_id=org.id, plate_number=plate, name=name, brand=brand, model=model, vehicle_type="Yuk mashinasi", year=2021)
+            v = Vehicle(organization_id=org.id, plate_number=plate, name=name, brand=brand, model=model, vehicle_type="Yuk mashinasi", year=2021,
+                        fuel_type="diesel" if plate != "01C333CC" else "methane", tank_capacity_l=200 if plate != "01A777AA" else 150)
             d = Driver(organization_id=org.id, first_name=first, last_name=last, phone=phone.replace("22", "99"))
             s.add_all([v, d])
             await s.flush()

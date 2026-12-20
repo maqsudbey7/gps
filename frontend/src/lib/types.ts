@@ -1,7 +1,7 @@
 export interface Page<T> { items: T[]; total: number; page: number; page_size: number }
 export interface Vehicle {
   id: string; plate_number: string; name: string | null; brand: string | null; model: string | null; year: number | null;
-  vehicle_type: string | null; vin: string | null; odometer_km: number | null; status: string; note: string | null;
+  vehicle_type: string | null; vin: string | null; odometer_km: number | null; fuel_type: string | null; tank_capacity_l: number | null; status: string; note: string | null;
   archived_at: string | null; driver_id: string | null; driver_name: string | null;
 }
 export interface Driver {

@@ -507,5 +507,19 @@
   "live.fuel.need_distance": "Sarf hisoblash uchun kamida 1 km yurish kerak.",
   "live.fuel.dest": "Manzilgacha sarf",
   "live.fuel.dest_pick": "Geozonani tanlang",
-  "live.fuel.dest_note": "Masofa to'g'ri chiziq × 1.3 (taxminiy yo'l koeffitsienti); xarita marshruti hisobga olinmagan."
+  "live.fuel.dest_note": "Masofa to'g'ri chiziq × 1.3 (taxminiy yo'l koeffitsienti); xarita marshruti hisobga olinmagan.",
+  "v.fuel_type": "Yoqilg'i turi",
+  "v.tank": "Bak hajmi (l)",
+  "v.fuel_pick": "Ko'rsatilmagan",
+  "v.sec.main": "Asosiy",
+  "v.sec.fuel": "Yoqilg'i",
+  "v.sec.extra": "Qo'shimcha",
+  "fuel.type.petrol": "Benzin",
+  "fuel.type.diesel": "Dizel",
+  "fuel.type.methane": "Metan",
+  "fuel.type.propane": "Propan",
+  "fuel.type.electric": "Elektr",
+  "fuel.type.hybrid": "Gibrid",
+  "app.tagline": "GPS monitoring va transport boshqaruvi",
+  "lang.label": "Til"
 }

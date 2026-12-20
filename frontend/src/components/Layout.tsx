@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { t } from "../i18n";
 import Icon, { type IconName } from "./Icon";
+import LangSwitch from "./LangSwitch";
 
 // Faqat haqiqatan mavjud sahifalar. Yangi modul tayyor bo'lganda shu yerga qo'shiladi.
 const GROUPS: Record<string, string> = { "nav.dashboard": "Monitoring", "nav.analytics": "Tahlil", "nav.vehicles": "Boshqaruv" };
@@ -56,6 +57,7 @@ export default function Layout() {
         <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/90 px-4 py-2.5 backdrop-blur">
           <button className="md:hidden" aria-label={t("nav.menu")} onClick={() => setOpen(true)}><Icon name="menu" size={22} /></button>
           <div className="ml-auto flex items-center gap-4 text-sm">
+            <LangSwitch />
             <span className="flex items-center gap-2 text-slate-700"><span className="grid h-8 w-8 place-items-center rounded-full bg-brand-100 text-brand-600"><Icon name="user" size={16} /></span>{user?.full_name}</span>
             <button onClick={logout} className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-100"><Icon name="logout" size={16} />{t("nav.logout")}</button>
           </div>

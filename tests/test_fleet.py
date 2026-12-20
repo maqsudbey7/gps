@@ -188,3 +188,14 @@ async def test_driver_shift_crud_validation_and_audit(client, seed, session):
     assert (await client.patch(f"{D}/{d['id']}", headers=h, json={"shift": None})).json()["shift"] is None                # smenani olib tashlash
     a = [x for x in (await session.execute(select(AuditLog).where(AuditLog.action == "driver.update"))).scalars()]
     assert a[0].before["shift"] == shift and a[0].after["shift"]["from"] == "22:00"
+
+
+async def test_vehicle_fuel_type_and_tank_capacity(client, seed):
+    h = await auth_header(client, "admin_a@x.uz")
+    r = await client.post("/api/v1/vehicles", headers=h, json={"plate_number": "01F001FF", "fuel_type": "diesel", "tank_capacity_l": 300})
+    assert r.status_code == 201 and r.json()["fuel_type"] == "diesel" and r.json()["tank_capacity_l"] == 300
+    vid = r.json()["id"]
+    for bad in ({"fuel_type": "uran"}, {"tank_capacity_l": 0}, {"tank_capacity_l": 99999}):
+        assert (await client.patch(f"/api/v1/vehicles/{vid}", headers=h, json=bad)).status_code == 422
+    r = await client.patch(f"/api/v1/vehicles/{vid}", headers=h, json={"fuel_type": "methane"})
+    assert r.json()["fuel_type"] == "methane" and r.json()["tank_capacity_l"] == 300

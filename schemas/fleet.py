@@ -26,6 +26,8 @@ class VehicleBase(BaseModel):
     vehicle_type: str | None = Field(None, max_length=50)
     vin: str | None = None
     odometer_km: float | None = Field(None, ge=0)
+    fuel_type: Literal["petrol", "diesel", "methane", "propane", "electric", "hybrid"] | None = None
+    tank_capacity_l: float | None = Field(None, gt=0, le=5000)
     status: Literal["active", "maintenance", "inactive"] = "active"
     note: str | None = Field(None, max_length=2000)
 
@@ -58,6 +60,8 @@ class VehicleUpdate(BaseModel):
     vehicle_type: str | None = None
     vin: str | None = None
     odometer_km: float | None = Field(None, ge=0)
+    fuel_type: Literal["petrol", "diesel", "methane", "propane", "electric", "hybrid"] | None = None
+    tank_capacity_l: float | None = Field(None, gt=0, le=5000)
     status: Literal["active", "maintenance", "inactive"] | None = None
     note: str | None = None
 
@@ -76,6 +80,8 @@ class VehicleOut(BaseModel):
     vehicle_type: str | None
     vin: str | None
     odometer_km: float | None
+    fuel_type: str | None = None
+    tank_capacity_l: float | None = None
     status: str
     note: str | None
     archived_at: UtcDt | None

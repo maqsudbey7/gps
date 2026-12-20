@@ -8,6 +8,7 @@ import { ApiError, api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Field, Modal, Pagination, QueryState, StatusBadge, btnGhost, btnPrimary, inputCls, useToast } from "../components/ui";
 import { t } from "../i18n";
+import Icon from "../components/Icon";
 import { nullIfEmpty, numOrNull, useDebounced } from "../lib/hooks";
 import type { Page, Vehicle } from "../lib/types";
 
@@ -19,6 +20,8 @@ const schema = z.object({
   odometer_km: z.string().optional().refine((v) => !v || Number(v) >= 0, t("v.num_invalid")),
   status: z.enum(["active", "maintenance", "inactive"]),
   note: z.string().optional(),
+  fuel_type: z.string().optional(),
+  tank_capacity_l: z.string().optional().refine((v) => !v || Number(v) > 0, t("v.num_invalid")),
 });
 type Form = z.infer<typeof schema>;
 
@@ -30,7 +33,7 @@ function VehicleForm({ vehicle, onClose }: { vehicle?: Vehicle; onClose: () => v
     defaultValues: {
       plate_number: vehicle?.plate_number ?? "", name: vehicle?.name ?? "", brand: vehicle?.brand ?? "", model: vehicle?.model ?? "",
       vehicle_type: vehicle?.vehicle_type ?? "", year: vehicle?.year?.toString() ?? "", vin: vehicle?.vin ?? "",
-      odometer_km: vehicle?.odometer_km?.toString() ?? "", status: (vehicle?.status as Form["status"]) ?? "active", note: vehicle?.note ?? "",
+      odometer_km: vehicle?.odometer_km?.toString() ?? "", fuel_type: vehicle?.fuel_type ?? "", tank_capacity_l: vehicle?.tank_capacity_l?.toString() ?? "", status: (vehicle?.status as Form["status"]) ?? "active", note: vehicle?.note ?? "",
     },
   });
   const save = useMutation({
@@ -38,7 +41,7 @@ function VehicleForm({ vehicle, onClose }: { vehicle?: Vehicle; onClose: () => v
       const body = {
         plate_number: v.plate_number, name: nullIfEmpty(v.name), brand: nullIfEmpty(v.brand), model: nullIfEmpty(v.model),
         vehicle_type: nullIfEmpty(v.vehicle_type), year: numOrNull(v.year), vin: nullIfEmpty(v.vin),
-        odometer_km: numOrNull(v.odometer_km), status: v.status, note: nullIfEmpty(v.note),
+        odometer_km: numOrNull(v.odometer_km), fuel_type: nullIfEmpty(v.fuel_type), tank_capacity_l: numOrNull(v.tank_capacity_l), status: v.status, note: nullIfEmpty(v.note),
       };
       return vehicle ? api(`/vehicles/${vehicle.id}`, { method: "PATCH", body: JSON.stringify(body) })
                      : api("/vehicles", { method: "POST", body: JSON.stringify(body) });
@@ -55,6 +58,14 @@ function VehicleForm({ vehicle, onClose }: { vehicle?: Vehicle; onClose: () => v
         <Field label={t("v.year")} error={errors.year?.message}><input inputMode="numeric" className={inputCls} {...register("year")} /></Field>
         <Field label={t("v.type")}><input className={inputCls} {...register("vehicle_type")} /></Field>
         <div className="col-span-2"><Field label={t("v.vin")} error={errors.vin?.message}><input className={inputCls} {...register("vin")} /></Field></div>
+        <h3 className="col-span-2 mt-1 flex items-center gap-2 border-t border-slate-100 pt-3 text-sm font-semibold text-brand-900"><Icon name="fuel" size={16} />{t("v.sec.fuel")}</h3>
+        <Field label={t("v.fuel_type")}>
+          <select className={inputCls} {...register("fuel_type")}>
+            <option value="">{t("v.fuel_pick")}</option>
+            {["petrol", "diesel", "methane", "propane", "electric", "hybrid"].map((f) => <option key={f} value={f}>{t(`fuel.type.${f}`)}</option>)}
+          </select>
+        </Field>
+        <Field label={t("v.tank")} error={errors.tank_capacity_l?.message}><input inputMode="decimal" className={inputCls} {...register("tank_capacity_l")} /></Field>
         <Field label={t("v.odometer")} error={errors.odometer_km?.message}><input inputMode="decimal" className={inputCls} {...register("odometer_km")} /></Field>
         <Field label={t("common.status")}>
           <select className={inputCls} {...register("status")}>

@@ -17,7 +17,7 @@ DUP = "Bu davlat raqami allaqachon mavjud"
 
 def _snap(v: Vehicle) -> dict:
     return {c: getattr(v, c) for c in ("plate_number", "name", "brand", "model", "year", "vehicle_type",
-                                         "vin", "odometer_km", "status", "note")}
+                                         "vin", "odometer_km", "fuel_type", "tank_capacity_l", "status", "note")}
 
 
 async def _with_driver(session: AsyncSession, org: uuid.UUID, vehicles: list[Vehicle]) -> list[VehicleOut]:
