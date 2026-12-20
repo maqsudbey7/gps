@@ -10,7 +10,7 @@ down_revision = None
 TENANT_TABLES = ["vehicles", "drivers", "devices", "sim_cards", "device_assignments", "vehicle_documents",
                  "maintenance_records", "trips", "stops", "trip_builds", "geofences", "geofence_vehicles",
                  "geofence_states", "geofence_events", "events", "notification_rules", "notifications",
-                 "notification_deliveries",
+                 "notification_deliveries", "report_jobs",
                  "driver_assignments", "gps_points"]
 ROLES = [("super_admin", "Super Admin"), ("org_admin", "Tashkilot administratori"),
          ("manager", "Menejer"), ("dispatcher", "Dispetcher"), ("viewer", "Kuzatuvchi")]

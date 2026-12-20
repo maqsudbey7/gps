@@ -64,3 +64,50 @@ Saqlangan safarlar orasidagi (va kun boshi/oxiridagi) harakatsiz oraliq, **kuzat
 - Faqat tezlik/joylashuvga tayanadi; kalitga (ignition) asoslangan safar aniqlash yo'q.
 - Avtomatik fon hisoblash yo'q: kunlar so'rov paytida (yangi nuqta kelgan bo'lsa) qayta quriladi. Katta flotda fon ishchisi PHASE 11 da.
 - Haqiqiy qurilma ma'lumotida parametrlar (ayniqsa `moving_speed_kmh`, `min_stop_seconds`) buyurtmachi bilan tekshirilishi kerak.
+
+---
+
+# Hisobotlar va analitika (PHASE 11)
+
+Manba kodi: `services/report_data.py` (yig'ish), `services/report_render.py` (Excel/PDF), `routers/analytics.py`. Barcha qiymatlar yuqoridagi
+saqlangan safarlar (`trips`), to'xtashlar (`stops`) va hodisalar (`events`) jadvallaridan olinadi; kerak bo'lsa kunlar avtomatik qayta quriladi.
+Davr kunlari Asia/Tashkent bo'yicha. Vaqt birliklari hisobotlarda **soat** (2 o'nlik), tezlik km/soat, masofa km (1 o'nlik).
+
+## Davr
+- Kunlik: tanlangan sana. Haftalik: tanlangan sana kiruvchi **dushanba–yakshanba** haftasi. Oylik: tanlangan sana oyining 1-kunidan oxirgi kunigacha (kabisa yili hisobga olinadi).
+- Boshqa hisobotlar: `date_from`–`date_to`, ko'pi bilan **92 kun**, kelajak sanasi mumkin emas. Analitika ekrani: ko'pi bilan **31 kun**.
+
+## Ko'rsatkichlar (transport yoki haydovchi uchun, davr bo'yicha)
+| Ko'rsatkich | Formula |
+|---|---|
+| Masofa | Davrdagi safarlar `distance_km` yig'indisi (safar masofasi formulasi yuqorida) |
+| Safarlar | Davrdagi safarlar soni |
+| Harakat vaqti | Safarlar `moving_s` yig'indisi |
+| To'xtash vaqti | Davrdagi uzoq to'xtashlar (`stops`) `duration_s` yig'indisi |
+| Ish vaqti (`work_s`) | Har kun uchun: oxirgi safar tugashi − birinchi safar boshlanishi; kunlar yig'indisi |
+| Bo'sh turish (`idle_s`) | `max(ish vaqti − harakat vaqti, 0)` — ish vaqti ichidagi turish |
+| Harakat ulushi | `harakat vaqti / ish vaqti × 100%` (ish vaqti 0 bo'lsa — bo'sh, «0%» emas) |
+| Faol kunlar | Kamida bitta safar bo'lgan kunlar soni; ulushi = `faol kunlar / davr kunlari × 100%` |
+| Maks. tezlik | Davrdagi safarlar `max_speed_kmh` ning eng kattasi |
+| O'rtacha tezlik | `masofa / (harakat vaqti / 3600)` (harakatlanish vaqti bo'yicha) |
+| To'xtashlar | Davrdagi uzoq to'xtashlar soni |
+| Tezlik oshishlari | Davrdagi `speed_limit` hodisalari soni (faqat qoida yoqilgan vaqt uchun hodisa bor!) |
+| Haydovchi ko'rsatkichlari | Safar haydovchiga **boshlanish vaqtidagi** biriktirish bo'yicha tegishli; tezlik oshishi — hodisa vaqtidagi biriktirish bo'yicha. Biriktirilmaganlar alohida qator |
+| Geozona: tashrif / vaqt | Tugallangan tashriflar (chiqish qayd etilgan): soni va `duration_s` yig'indisi; o'rtacha tashrif = yig'indi / tashriflar soni |
+
+JAMI qatorida: masofa, safarlar, vaqtlar, to'xtashlar, oshishlar — yig'indi; maks. tezlik — eng kattasi; o'rtacha tezlik — jami masofa / jami harakat vaqti
+(qatorlar o'rtachasining o'rtachasi EMAS).
+
+## Hisobot turlari
+Kunlik/haftalik/oylik (transportlar bo'yicha + davr >1 kun bo'lsa kunlar bo'yicha), transport (kunlar, safarlar, to'xtashlar), haydovchi, marshrut (safarlar ro'yxati),
+masofa (transport × kun jadvali), to'xtashlar, tezlik qoidabuzarliklari, geozona, GPS qurilmalar (joriy holat, oxirgi 24 soat paket statistikasi).
+**Yoqilg'i hisoboti YOZILMAGAN**: yoqilg'i datchigi ma'lumoti va kalibrovka jadvali yo'q; sensor qiymatini kalibrovkasiz litr deb ko'rsatmaslik shart.
+
+## Cheklovlar
+- Hisobotlar fon ishchisida (`python -m workers.reports`) tayyorlanadi; Excel — ko'pi bilan 200 000 qator, PDF — 5 000 qator (undan ko'pida aniq xabar bilan rad etiladi).
+- Fayllar `REPORTS_DIR` da, 30 kun saqlanadi (`REPORT_RETENTION_DAYS`), keyin o'chiriladi.
+- Flot katta bo'lsa birinchi marta (safarlar hali hisoblanmagan) hisobot/analitika sekin bo'lishi mumkin: kunlar so'rov paytida quriladi. Oldindan hisoblash ishchisi
+  va yuklama o'lchovi PHASE 14 da.
+- PDF da kirill harflari uchun TTF shrift kerak: Windows'da Arial, Linux'da DejaVu/Liberation avtomatik topiladi (Dockerfile'da `fonts-dejavu-core`). Topilmasa «?» chiqadi va PDF'da ogohlantirish yoziladi.
+- Excel kataklari `=`, `+`, `-`, `@` bilan boshlansa boshiga `'` qo'yiladi (formula in'ektsiyasidan himoya).
+- **Ish vaqti ma'lumot uzilishini ham o'z ichiga oladi**: birinchi safar boshidan oxirgi safar oxirigacha oraliqda qurilma aloqasiz (o'chiq, tunnel) bo'lgan vaqt ham «bo'sh turish»ga kiradi va «harakat ulushi»ni pasaytiradi. Aloqa uzilishlarini alohida ajratish keyingi bosqichga qoldirilgan.

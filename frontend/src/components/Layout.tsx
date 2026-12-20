@@ -13,6 +13,8 @@ const NAV = [
   { to: "/routes", label: "nav.routes", end: false, perm: "trips.read" },
   { to: "/trips", label: "nav.trips", end: false, perm: "trips.read" },
   { to: "/geofences", label: "nav.geofences", end: false, perm: "geofences.read" },
+  { to: "/analytics", label: "nav.analytics", end: false, perm: "analytics.read" },
+  { to: "/reports", label: "nav.reports", end: false, perm: "reports.read" },
   { to: "/notifications", label: "nav.notifications", end: false, perm: "notifications.read", bell: true },
   { to: "/vehicles", label: "nav.vehicles", end: false, perm: "vehicles.read" },
   { to: "/drivers", label: "nav.drivers", end: false, perm: "drivers.read" },

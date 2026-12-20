@@ -25,6 +25,7 @@ services:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
     ports: ["8000:8000"]
+    volumes: [reports:/srv/reports_data]
   gps-gateway:
     build: .
     restart: unless-stopped
@@ -36,5 +37,22 @@ services:
     ports:
       - "5027:5027"   # Teltonika (TCP)
       - "5023:5023"   # Concox (TCP)
+  monitor:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    command: ["python", "-m", "workers.monitor"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+  reports-worker:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    command: ["python", "-m", "workers.reports"]
+    volumes: [reports:/srv/reports_data]
+    depends_on:
+      postgres: {condition: service_healthy}
 volumes:
+  reports:
   pgdata:

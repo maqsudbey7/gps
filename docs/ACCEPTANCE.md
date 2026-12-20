@@ -119,3 +119,16 @@
 | Quvvat uzilishi va keskin harakat haqiqiy qurilma ma'lumotida | NOT TESTED | qurilma yo'q |
 | Monitor ishchisi Docker Compose servisi sifatida | NOT TESTED | compose'ga hali qo'shilmagan; ishchi kodi va testlari bor |
 | Bildirishnomalar WebSocket orqali real vaqtda | NOT TESTED | YOZILMAGAN: 30 s polling |
+| Hisobotlar (kunlik/haftalik/oylik, transport, haydovchi, marshrut, masofa, to'xtash, tezlik, geozona, qurilmalar): raqamlar safarlar bilan mos | PASS | pytest + openpyxl bilan fayl ichi tekshirildi |
+| Davr hisoblash (hafta dushanbadan, kabisa yili, oy oxiri) | PASS | pytest |
+| Fon ishi: navbat, atomik olish (ikki marta bajarilmaydi), qotib qolgan ishni tiklash, eskirgan faylni tozalash | PASS | pytest |
+| Hisobot xavfsizligi: tenant izolyatsiyasi (ish + ma'lumot), path traversal himoyasi, formula in'ektsiyasi, xato matnida ichki ma'lumot yo'q, ruxsatlar, 5 ta faol ish limiti, audit | PASS | pytest (4 mutatsiya bilan tekshirildi) |
+| PDF yaratish (kirill ismlar bilan), katta PDF rad etilishi | PASS | pytest (Windows Arial shrifti bilan) |
+| Excel: birliklar (soat, Toshkent vaqti), JAMI qatorlari, bo'sh transport ko'rinishi | PASS | pytest |
+| Analitika API: formulalar (harakat ulushi, faol kunlar, bo'sh turish), filtrlar, limitlar, tenant | PASS | pytest |
+| Frontend: hisobot yaratish formasi, validatsiya, holatlar, polling, yuklab olish (token bilan), o'chirish; analitika KPI/grafik/jadval, filtr, xato holati | PASS | Vitest (94 test jami) |
+| Yoqilg'i hisoboti va yoqilg'i analitikasi | NOT TESTED | YOZILMAGAN: datchik va kalibrovka ma'lumoti yo'q (UI buni ochiq aytadi) |
+| PDF/Excel Linux (Docker) muhitida, shrift topilishi | NOT TESTED | Docker yo'q; Dockerfile'ga `fonts-dejavu-core` qo'shilgan, ishga tushirilmagan |
+| Hisobot ishchisi va monitor Docker Compose servislari sifatida | NOT TESTED | compose'ga qo'shilgan, ishga tushirilmagan |
+| Katta ma'lumotda (minglab transport, oylik) tezlik, oldindan hisoblash ishchisi | NOT TESTED | PHASE 14 |
+| Hisobotlarni jadval bo'yicha avtomatik yuborish (email) | NOT TESTED | YOZILMAGAN |

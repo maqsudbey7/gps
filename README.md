@@ -2,7 +2,7 @@
 
 GPS monitoring va transport boshqaruv platformasi (FastAPI + PostgreSQL/PostGIS + React). Bosqichma-bosqich ishlab chiqilmoqda.
 
-> **Holat: ishlab chiqish jarayonida (PHASE 1–10 / 15). Production-ready EMAS.**
+> **Holat: ishlab chiqish jarayonida (PHASE 1–11 / 15). Production-ready EMAS.**
 > Haqiqiy GPS qurilmasi, PostgreSQL va Docker bilan hali sinalmagan. Aniq holat: [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) (har bir talab PASS / NOT TESTED).
 
 ## Nima tayyor
@@ -16,7 +16,8 @@ GPS monitoring va transport boshqaruv platformasi (FastAPI + PostgreSQL/PostGIS 
 | 8 | Jonli xarita, WebSocket | sinalgan (simulyator bilan) |
 | 9 | Safarlar, marshrut tarixi, animatsiya, CSV/GPX eksport | sinalgan ([docs/FORMULAS.md](docs/FORMULAS.md)) |
 | 10 | Geozonalar, hodisalar, bildirishnomalar (veb; email/Telegram sozlansa) | sinalgan ([docs/EVENTS_NOTIFICATIONS.md](docs/EVENTS_NOTIFICATIONS.md)) |
-| 11–15 | Hisobotlar, Super Admin, xavfsizlik/optimizatsiya, yuklama testi, deploy | **hali boshlanmagan** |
+| 11 | Hisobotlar (PDF/Excel, fon ishchisi) va analitika | sinalgan ([docs/FORMULAS.md](docs/FORMULAS.md)); yoqilg'i hisoboti **yozilmagan** |
+| 12–15 | Super Admin, xavfsizlik/optimizatsiya, yuklama testi, deploy | **hali boshlanmagan** |
 
 **Yozilmagan** (sababi hujjatlarda): Queclink va Sinotrack adapterlari, UDP, SOS, qurilma nosozligi hodisasi, SMS, operator API (SIM balansi).
 

@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     smtp_from: str = ""
     smtp_starttls: bool = True
     telegram_bot_token: str = ""
+    reports_dir: str = "./reports_data"
+    report_retention_days: int = 30
+    report_font_regular: str = ""   # ixtiyoriy: kirill harflarini qo'llaydigan TTF yo'li
+    report_font_bold: str = ""
     embedded_gateway: bool = False  # FAQAT development: gateway API jarayoni ichida (Redis/Docker'siz sinash uchun)
     live_bus: str = "redis"  # redis | memory (memory faqat dev/test)
 

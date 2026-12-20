@@ -5,7 +5,8 @@ from fastapi import FastAPI
 
 from config import settings
 from database import SessionLocal
-from routers import auth, dashboard, devices, drivers, geofences, health, live, notifications, sim_cards, trips, users, vehicles
+from routers import (analytics, auth, dashboard, devices, drivers, geofences, health, live, notifications, reports, sim_cards, trips,
+                     users, vehicles)
 from services.live import MemoryBus, RedisBus
 
 
@@ -15,7 +16,7 @@ async def lifespan(app: FastAPI):
     if not hasattr(app.state, "bus"):
         app.state.bus = MemoryBus() if settings.live_bus == "memory" else RedisBus(settings.redis_url)
     servers = []
-    monitor_task = None
+    monitor_task = reports_task = None
     if settings.embedded_gateway:
         if settings.app_env != "development":
             raise RuntimeError("EMBEDDED_GATEWAY faqat development uchun")
@@ -26,9 +27,12 @@ async def lifespan(app: FastAPI):
         servers = await start_servers(IngestService(SessionLocal, app.state.bus, events=engine))
         from workers.monitor import loop as monitor_loop   # dev: monitor ham shu jarayonda
         monitor_task = asyncio.create_task(monitor_loop(engine, 5))
+        from workers.reports import loop as reports_loop
+        reports_task = asyncio.create_task(reports_loop(SessionLocal, 1))
     yield
-    if monitor_task:
-        monitor_task.cancel()
+    for task in (monitor_task, reports_task):
+        if task:
+            task.cancel()
     for srv in servers:
         await srv.stop()
     await app.state.bus.close()
@@ -42,5 +46,5 @@ app.state.live_connections = {}
 app.state.live_ping_interval = 30
 
 for r in (health.router, auth.router, users.router, dashboard.router, vehicles.router, drivers.router,
-          devices.router, sim_cards.router, live.router, trips.router, geofences.router, notifications.router):
+          devices.router, sim_cards.router, live.router, trips.router, geofences.router, notifications.router, reports.router, analytics.router):
     app.include_router(r, prefix="/api/v1")

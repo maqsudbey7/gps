@@ -50,3 +50,18 @@ export interface Notif { id: string; kind: string; title: string; body: string; 
 export interface RuleKind { kind: string; label: string; implemented: boolean; note: string | null; params: Record<string, { min: number; max: number; default: number }>; geofence_filter: boolean }
 export interface Rule { id: string; name: string; kind: string; enabled: boolean; params: Record<string, unknown>; channels: string[]; roles: string[]; vehicle_ids: string[]; cooldown_s: number }
 export interface ChannelInfo { channels: { channel: string; available: boolean; note: string | null }[]; my_telegram_chat_id_set: boolean }
+export interface ReportKind { kind: string; label: string; implemented: boolean; note?: string; needs: string[]; optional?: string[] }
+export interface ReportJob { id: string; kind: string; format: string; params: Record<string, string>; status: "queued" | "running" | "done" | "failed" | "expired";
+  error: string | null; file_name: string | null; size_bytes: number | null; row_count: number | null; created_at: string; finished_at: string | null }
+export interface Overview {
+  date_from: string; date_to: string;
+  totals: { distance_km: number; trips: number; moving_s: number; work_s: number; idle_s: number; stopped_s: number; stops: number; speeding: number;
+    max_speed: number | null; avg_speed: number | null; moving_pct: number | null; active_vehicles: number; vehicles: number };
+  days: { date: string; distance_km: number; trips: number }[];
+  vehicles: { vehicle_id: string; plate_number: string; name: string | null; distance_km: number; trips: number; moving_s: number; work_s: number; idle_s: number;
+    moving_pct: number | null; active_days: number; active_days_pct: number; max_speed: number | null; speeding: number }[];
+  drivers: { driver_id: string | null; name: string; distance_km: number; trips: number; moving_s: number; max_speed: number | null; speeding: number }[];
+  devices_attention: { imei: string; plate_number: string | null; status: string; last_seen_at: string | null }[];
+  geofences: { geofence_id: string; name: string; visits: number; inside_s: number }[];
+  fuel: { available: boolean; note: string }; speeding_note: string;
+}

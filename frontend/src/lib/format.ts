@@ -37,3 +37,8 @@ export function todayStr(): string {
 export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
 }
+
+export const addDays = (iso: string, n: number): string => new Date(Date.parse(iso) + n * 86_400_000).toISOString().slice(0, 10);
+/** Dushanba (haftaning birinchi kuni) */
+export function weekStart(iso: string): string { const wd = (new Date(iso).getUTCDay() + 6) % 7; return addDays(iso, -wd); }
+export const hours = (s: number): string => (s / 3600).toFixed(1);

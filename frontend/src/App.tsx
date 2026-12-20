@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
 import Layout from "./components/Layout";
 import { ToastProvider } from "./components/ui";
+import AnalyticsPage from "./pages/AnalyticsPage";
 import DashboardPage from "./pages/DashboardPage";
 import DevicesPage from "./pages/DevicesPage";
 import DriversPage from "./pages/DriversPage";
@@ -10,6 +11,7 @@ import GeofencesPage from "./pages/GeofencesPage";
 import LivePage from "./pages/LivePage";
 import LoginPage from "./pages/LoginPage";
 import NotificationsPage from "./pages/NotificationsPage";
+import ReportsPage from "./pages/ReportsPage";
 import RoutesPage from "./pages/RoutesPage";
 import SimCardsPage from "./pages/SimCardsPage";
 import TripsPage from "./pages/TripsPage";
@@ -33,6 +35,8 @@ export function AppRoutes() {
         <Route path="/live" element={<LivePage />} />
         <Route path="/geofences" element={<GeofencesPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/analytics" element={<AnalyticsPage />} />
         <Route path="/routes" element={<RoutesPage />} />
         <Route path="/trips" element={<TripsPage />} />
         <Route path="/vehicles" element={<VehiclesPage />} />
