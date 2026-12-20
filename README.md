@@ -11,7 +11,7 @@ GPS monitoring va transport boshqaruv platformasi (FastAPI + PostgreSQL/PostGIS 
 |---|---|---|
 | 1 | Arxitektura, ER diagramma, buyurtmachi savollari | [docs/PHASE1_ARCHITECTURE.md](docs/PHASE1_ARCHITECTURE.md) |
 | 2–3 | Modellar, migratsiya, login, JWT (refresh rotation), 2FA, RBAC, tenant izolyatsiyasi | sinalgan (SQLite) |
-| 4–6 | Frontend, dashboard, transport, haydovchi, GPS qurilma, SIM-karta | sinalgan |
+| 4–6 | Frontend, dashboard, transport, haydovchi, GPS qurilma | sinalgan |
 | 7 | GPS protokol: Teltonika Codec 8/8E, Concox GT06, ingest, TCP server | **haqiqiy qurilmada tekshirilmagan** ([docs/GPS_PROTOCOLS.md](docs/GPS_PROTOCOLS.md)) |
 | 8 | Jonli xarita, WebSocket | sinalgan (simulyator bilan) |
 | 9 | Safarlar, marshrut tarixi, animatsiya, CSV/GPX eksport | sinalgan ([docs/FORMULAS.md](docs/FORMULAS.md)) |
@@ -19,7 +19,7 @@ GPS monitoring va transport boshqaruv platformasi (FastAPI + PostgreSQL/PostGIS 
 | 11 | Hisobotlar (PDF/Excel, fon ishchisi) va analitika | sinalgan ([docs/FORMULAS.md](docs/FORMULAS.md)); yoqilg'i hisoboti **yozilmagan** |
 | 12–15 | Super Admin, xavfsizlik/optimizatsiya, yuklama testi, deploy | **hali boshlanmagan** |
 
-**Yozilmagan** (sababi hujjatlarda): Queclink va Sinotrack adapterlari, UDP, SOS, qurilma nosozligi hodisasi, SMS, operator API (SIM balansi).
+**Yozilmagan**: UDP, operator API, Super Admin paneli (PHASE 12), xavfsizlikni kuchaytirish (PHASE 13), PostgreSQL/Docker sinovi (PHASE 14–15). SIM moduli talab qilinmagani uchun olib tashlandi.
 
 ## Tez ishga tushirish (dev, Docker/PostgreSQL/Redis'siz)
 

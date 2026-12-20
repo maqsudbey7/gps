@@ -8,6 +8,7 @@ import { useAuth } from "../auth/AuthContext";
 import { t } from "../i18n";
 import Icon from "../components/Icon";
 import LangSwitch from "../components/LangSwitch";
+import GpsHero from "../components/GpsHero";
 
 const schema = z.object({
   email: z.string().min(1, t("login.required")).email(t("login.invalid_email")),
@@ -38,20 +39,25 @@ export default function LoginPage() {
 
   const input = "mt-1 w-full rounded-lg border border-slate-300 py-2.5 pl-10 pr-3 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100";
   return (
-    <div className="flex min-h-screen bg-gradient-to-br from-brand-900 via-brand-900 to-brand-600">
-      <div className="hidden flex-1 flex-col justify-between p-12 text-white lg:flex">
-        <div className="flex items-center gap-3 text-xl font-semibold"><span className="grid h-10 w-10 place-items-center rounded-xl bg-white/15"><Icon name="satellite" size={22} /></span>{t("app.name")}</div>
-        <div className="max-w-md space-y-6">
-          <h2 className="text-4xl font-bold leading-tight">{t("app.tagline")}</h2>
-          <ul className="space-y-3 text-white/80">
-            {([["live", "nav.live"], ["fuel", "nav.fuel"], ["geofences", "nav.geofences"], ["reports", "nav.reports"]] as const).map(([i, k]) => (
-              <li key={k} className="flex items-center gap-3"><span className="grid h-8 w-8 place-items-center rounded-lg bg-white/10"><Icon name={i} size={16} /></span>{t(k)}</li>))}
-          </ul>
+    <div className="flex min-h-screen bg-[#06122f]">
+      <div className="relative hidden flex-1 overflow-hidden bg-[#06122f] lg:block">
+        <div className="absolute inset-x-0 top-24 h-[44%] opacity-95"><GpsHero /></div>
+        <div className="absolute inset-0 bg-gradient-to-t from-[#06122f] via-transparent to-[#06122f]/70" />
+        <div className="relative z-10 flex h-full flex-col justify-between p-12 text-white">
+          <div className="flex items-center gap-3 text-xl font-semibold"><span className="grid h-10 w-10 place-items-center rounded-xl bg-sky-400/20 ring-1 ring-sky-300/40"><Icon name="satellite" size={22} /></span>{t("app.name")}</div>
+          <div className="mt-auto max-w-md space-y-5 pb-10">
+            <h2 className="text-4xl font-bold leading-tight">{t("app.tagline")}</h2>
+            <ul className="grid grid-cols-2 gap-3 text-sm text-white/85">
+              {([["live", "nav.live"], ["fuel", "nav.fuel"], ["geofences", "nav.geofences"], ["reports", "nav.reports"]] as const).map(([i, k]) => (
+                <li key={k} className="flex items-center gap-3 rounded-xl bg-white/5 px-3 py-2 ring-1 ring-white/10 backdrop-blur"><Icon name={i} size={16} className="text-sky-300" />{t(k)}</li>))}
+            </ul>
+          </div>
+          <div className="text-sm text-white/50">© NAVOI GPS EXPORT</div>
         </div>
-        <div className="text-sm text-white/50">© NAVOI GPS EXPORT</div>
       </div>
-      <div className="flex w-full items-center justify-center p-4 lg:w-[480px] lg:bg-white lg:p-12">
-        <form onSubmit={onSubmit} noValidate className="w-full max-w-sm space-y-5 rounded-2xl bg-white p-8 shadow-xl lg:p-0 lg:shadow-none">
+      <div className="relative flex w-full items-center justify-center p-4 lg:w-[480px] lg:bg-white lg:p-12">
+        <div className="absolute inset-0 opacity-40 lg:hidden"><GpsHero /></div>
+        <form onSubmit={onSubmit} noValidate className="relative w-full max-w-sm space-y-5 rounded-2xl bg-white p-8 shadow-xl lg:p-0 lg:shadow-none">
           <div className="flex items-center justify-between">
             <h1 className="text-2xl font-bold text-brand-900">{t("login.title")}</h1>
             <LangSwitch />

@@ -132,3 +132,25 @@
 | Hisobot ishchisi va monitor Docker Compose servislari sifatida | NOT TESTED | compose'ga qo'shilgan, ishga tushirilmagan |
 | Katta ma'lumotda (minglab transport, oylik) tezlik, oldindan hisoblash ishchisi | NOT TESTED | PHASE 14 |
 | Hisobotlarni jadval bo'yicha avtomatik yuborish (email) | NOT TESTED | YOZILMAGAN |
+
+## PHASE 11+ (SIM olib tashlandi; yangi modullar) — holat
+
+> Yuqoridagi jadvaldagi SIM-karta, "SIM balansi", "SOS/nosozlik/SMS/yoqilg'i YOZILMAGAN" qatorlari eskirgan: SIM moduli **olib tashlandi** (kerak emas), qolganlari quyida yangilandi.
+
+| Modul | Holat | Izoh |
+|---|---|---|
+| Queclink adapteri (@Track matn, GTFRI/GTSOS/GTIGN/GTIGF/GTPFA) | NOT TESTED (haqiqiy qurilmada) | pytest: hujjat/taxmin asosidagi namunalar; GPS bloki evristik qidiriladi; `verified=False` |
+| Sinotrack adapteri (H02 matn `*HQ,...#`) | NOT TESTED (haqiqiy qurilmada) | pytest; ikkilik `$` formati qo'llab-quvvatlanmaydi |
+| Concox: signal paketlari (SOS/quvvat uzilishi), kalit holati | NOT TESTED (haqiqiy qurilmada) | pytest; signal baytlari hujjat taxminiga ko'ra |
+| SOS hodisasi (Teltonika IO sozlamasi, Concox/Queclink signali), takror bostirish, koordinatasiz holat | PASS (simulyator/pytest) | haqiqiy qurilma tugmasi bilan tekshirilmagan |
+| Qurilma nosozligi (GPS koordinatasiz N daqiqa) | PASS (pytest) | mezon sozlanadi |
+| SMS (Eskiz): token olish, qayta kirish, telefon tekshiruvi, halol `skipped` | PASS (MockTransport) | haqiqiy Eskiz hisobi bilan NOT TESTED |
+| Haydovchi smenasi, smenadan tashqari harakat bildirishnomasi, hisobot/analitika ustunlari | PASS (pytest, Vitest) | |
+| Yoqilg'i: datchik manbasi, kalibrovka, quyish/kamayish aniqlash, sarf, bildirishnoma, hisobot, analitika, jonli kartochka | PASS (pytest 11+9+2 test, Vitest, brauzer) | tasodifiy shovqin bilan 200 holatda barqaror; HAQIQIY datchikda NOT TESTED |
+| Manzilgacha sarf (to'g'ri chiziq × 1.3) | PASS (taxminiy) | marshrut xizmati ulanmagan; UI buni aytadi |
+| 3 til (uz/ru/en) interfeys | PASS | kalit to'liqligi testi; hisobot fayllari matni hozircha o'zbekcha |
+| Jonli xarita: transport izi, to'plangan yangilanishlar | PASS (brauzer, Vitest) | |
+| Yuk sinovi (SQLite, 1 jarayon) | PASS/CHEKLOV | ~25–35 paket/s, ACK p50 ~0.7 s, p95 ~3.8 s; ko'p qurilma uchun PostgreSQL + bir nechta jarayon kerak |
+| PostgreSQL/PostGIS migratsiyasi, RLS | NOT TESTED | PostgreSQL ishga tushirilmagan |
+| Docker Compose (gateway, monitor, reports-worker) | NOT TESTED | Docker yo'q |
+| SIM balansi | OLINDI | SIM moduli talab qilinmadi |

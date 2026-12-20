@@ -20,3 +20,14 @@ main table th { @apply px-3 py-2.5 font-semibold; }
 main button:focus-visible, main a:focus-visible, main select:focus-visible { @apply outline-2 outline-offset-2 outline-brand-500; }
 main select { @apply bg-white; }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+
+/* Kirish sahifasi GPS animatsiyasi */
+@keyframes gps-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes gps-dash { to { stroke-dashoffset: -24; } }
+@keyframes gps-pulse { 0%, 100% { transform: scale(0.7); opacity: 0.9; } 50% { transform: scale(1.35); opacity: 0.3; } }
+@keyframes gps-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+.gps-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: gps-draw 4s ease-out forwards; }
+.gps-dash { animation: gps-dash 2.5s linear infinite; }
+.gps-pulse { transform-box: fill-box; transform-origin: center; animation: gps-pulse 2.4s ease-in-out infinite; }
+.gps-float { animation: gps-float 5s ease-in-out infinite; }
+.gps-float2 { animation: gps-float 6s ease-in-out infinite reverse; }
