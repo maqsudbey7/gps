@@ -4,6 +4,7 @@ import asyncio
 import logging
 
 from database import ServiceSessionLocal
+from logging_config import setup_logging
 from services import retention
 
 log = logging.getLogger("maintenance")
@@ -21,10 +22,19 @@ async def loop(session_factory=ServiceSessionLocal, interval: float = INTERVAL_S
         await asyncio.sleep(interval)
 
 
+def _factory():
+    """DDL uchun alohida (jadval egasi) rol bo'lsa shu bilan ulanadi; bypass sessiya (RLS filtrisiz)."""
+    from config import settings
+    if not settings.maintenance_database_url:
+        return ServiceSessionLocal
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    return async_sessionmaker(create_async_engine(settings.maintenance_database_url, pool_pre_ping=True), expire_on_commit=False, info={"rls_bypass": True})
+
+
 async def run() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    setup_logging()
     log.info("maintenance ishchisi ishga tushdi")
-    await loop()
+    await loop(_factory())
 
 
 if __name__ == "__main__":

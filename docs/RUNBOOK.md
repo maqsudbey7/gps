@@ -31,3 +31,16 @@
 - GPS TCP portlari (5027, 5023, 5026, 5013) shifrlanmagan. Tarmoq darajasida cheklang (operator APN/VPN, firewall ruxsat ro'yxati). Qurilma faqat IMEI bilan tasdiqlanadi.
 - Metrikalar (`/metrics`), markaziy log yig'ish, ogohlantirishlar yozilmagan: loglar `docker compose logs` orqali.
 - Ko'p nusxali `monitor` ishchisi ishlatilmasin (rahbar tanlash yo'q): bitta nusxa.
+
+## 6. PostgreSQL sinovi (hali bajarilmagan)
+Kod tomoni yozilgan (`tests/pg/`), lekin yozilgan muhitda PostgreSQL bo'lmagani uchun **birorta ham marta ishga tushirilmagan**. Sizning kompyuteringizda:
+1. PostgreSQL 16 (ixtiyoriy: PostGIS bilan) o'rnating yoki Docker'da `postgis/postgis:16-3.4` ni ishga tushiring.
+2. PowerShell:
+```powershell
+$env:TEST_DATABASE_URL = "postgresql+asyncpg://postgres:PAROL@localhost:5432/postgres"   # superuser: vaqtinchalik baza va rol yaratadi, tugagach o'chiradi
+$env:TEST_REQUIRE_POSTGIS = "0"                                                           # PostGIS bo'lsa "1"
+.\.venv\Scripts\python.exe -m pytest tests/pg -v
+```
+3. Sinaladigan narsalar: `alembic upgrade head`, RLS izolyatsiyasi (egasi bo'lmagan, `NOBYPASSRLS` rol bilan), commit'dan keyin tenant saqlanishi, gateway (xizmat sessiyasi) RLS ostida ishlashi, partitsiya yaratish/yo'naltirish/tashlash, audit trigger.
+4. **Kutilayotgan cheklov:** API roli jadval egasi bo'lmagani uchun partitsiya yaratolmaydi (test `test_api_role_cannot_create_partitions...` buni tasdiqlaydi). Shu sababli `maintenance` ishchisiga alohida `MAINTENANCE_DATABASE_URL` (egasi roli) beriladi.
+5. Natijani (o'tdi/yiqildi va xato matni) shu hujjatga va `docs/AUDIT_REPORT.md` ga yozing. Testlar PostgreSQL'da birinchi marta ishga tushganda xato berishi mumkin: bu kutilgan, tuzatish kerak bo'ladi.

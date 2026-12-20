@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     database_url: str = "postgresql+asyncpg://navoi:change_me@localhost:5432/navoi_gps"
     redis_url: str = "redis://localhost:6379/0"
+    maintenance_database_url: str = ""   # partitsiya yaratish/tashlash (DDL) jadval egasi huquqini talab qiladi; API/gateway roli egasi EMAS. Bo'sh bo'lsa DATABASE_URL
     secret_key: str = "dev-only-change-me"
     secret_key_previous: str = ""        # kalit aylantirish: eski SECRET_KEY (MFA sirlarini ochish uchun); yangi yozuvlar yangi kalit bilan
     trusted_proxies: str = ""            # vergul bilan IP/CIDR: faqat shulardan kelgan X-Forwarded-For ga ishoniladi (masalan "10.0.0.0/8,172.16.0.0/12")

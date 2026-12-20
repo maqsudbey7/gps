@@ -3,6 +3,7 @@
 MUHIM: bu migratsiya endi joriy modellarga bog'liq EMAS (avval `create_all` ishlatilardi). Model o'zgarsa, YANGI migratsiya (0002, ...) yozing;
 tests/test_schema_migrations.py modellar bilan qotirilgan sxema farqini aniqlaydi. PostgreSQL'da hali hech qachon ishga tushirilmagan (NOT TESTED).
 """
+import os
 import pathlib
 from datetime import date
 
@@ -35,7 +36,13 @@ def _month_start(d: date, add: int = 0) -> date:
 
 def upgrade():
     conn = op.get_bind()
-    op.execute("CREATE EXTENSION IF NOT EXISTS postgis")
+    # PostGIS: productionda MAJBURIY (REQUIRE_POSTGIS=1, standart). Ilova kodi hozircha `geom` ustunini ishlatmaydi (geozona hisobi Python'da),
+    # shuning uchun PostGIS'siz oddiy PostgreSQL'da sinash uchun REQUIRE_POSTGIS=0 beriladi: geom ustuni va GiST indeks qo'shilmaydi.
+    has_postgis = bool(conn.exec_driver_sql("SELECT 1 FROM pg_available_extensions WHERE name = 'postgis'").scalar())
+    if not has_postgis and os.getenv("REQUIRE_POSTGIS", "1") == "1":
+        raise RuntimeError("PostGIS kengaytmasi topilmadi. O'rnating yoki (faqat sinov uchun) REQUIRE_POSTGIS=0 bering.")
+    if has_postgis:
+        op.execute("CREATE EXTENSION IF NOT EXISTS postgis")
     for stmt in [s.strip() for s in SCHEMA_SQL.read_text(encoding="utf-8").split(";\n\n") if s.strip()]:
         conn.exec_driver_sql(stmt)
 
@@ -51,9 +58,9 @@ def upgrade():
             speed_kmh double precision, heading double precision, altitude double precision,
             satellites integer, ignition boolean, battery double precision,
             sensors jsonb, event_code varchar(30),
-            geom geography(Point,4326) GENERATED ALWAYS AS
+            """ + ("""geom geography(Point,4326) GENERATED ALWAYS AS
                 (ST_SetSRID(ST_MakePoint(lon, lat), 4326)::geography) STORED,
-            PRIMARY KEY (device_id, gps_time)
+            """ if has_postgis else "") + """PRIMARY KEY (device_id, gps_time)
         ) PARTITION BY RANGE (gps_time)""")
     op.execute("CREATE TABLE gps_points_default PARTITION OF gps_points DEFAULT")
     # Joriy va keyingi 3 oy partitsiyalari oldindan yaratiladi; keyingilarini workers/maintenance.py yaratib boradi.
@@ -64,7 +71,8 @@ def upgrade():
         op.execute(f"CREATE TABLE gps_points_{a:%Y_%m} PARTITION OF gps_points FOR VALUES FROM ('{a}') TO ('{b}')")
     op.execute("CREATE INDEX ix_gps_points_vehicle_time ON gps_points (vehicle_id, gps_time)")
     op.execute("CREATE INDEX ix_gps_points_org ON gps_points (organization_id)")
-    op.execute("CREATE INDEX ix_gps_points_geom ON gps_points USING gist (geom)")   # TODO: yozuv yukini o'lchab qayta ko'rib chiqish (audit 2.3)
+    if has_postgis:
+        op.execute("CREATE INDEX ix_gps_points_geom ON gps_points USING gist (geom)")   # TODO: yozuv yukini o'lchab qayta ko'rib chiqish (audit 2.3)
     op.execute("CREATE INDEX ix_gps_points_time_brin ON gps_points USING brin (gps_time)")
 
     # Tenant izolyatsiyasi (RLS). Ilova roli jadval egasi bo'lmasligi shart (FORCE bilan ham himoyalangan).
