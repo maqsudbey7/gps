@@ -23,8 +23,8 @@ async def lifespan(app: FastAPI):
         from gps_gateway.ingest import IngestService
         from gps_gateway.main import start_servers
         from services.events import EventEngine
-        engine = EventEngine(SessionLocal)
-        servers = await start_servers(IngestService(SessionLocal, app.state.bus, events=engine))
+        engine = EventEngine(SessionLocal, cache_ttl=10.0)
+        servers = await start_servers(IngestService(SessionLocal, app.state.bus, events=engine, buffered_log=True))
         from workers.monitor import loop as monitor_loop   # dev: monitor ham shu jarayonda
         monitor_task = asyncio.create_task(monitor_loop(engine, 5))
         from workers.reports import loop as reports_loop

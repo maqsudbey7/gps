@@ -7,6 +7,7 @@ Detektor holati `Device.event_state` (JSON) da saqlanadi: qayta ishga tushganda 
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -52,16 +53,33 @@ class Ctx:
 
 class EventEngine:
     def __init__(self, session_factory: Callable[[], AsyncSession], transports: dict | None = None,
-                 clock: Callable[[], datetime] | None = None) -> None:
+                 clock: Callable[[], datetime] | None = None, cache_ttl: float = 0.0) -> None:
+        """cache_ttl > 0: qoidalar, geozonalar va davlat raqamlari shuncha soniya xotirada saqlanadi (har paketda bazaga bormaslik uchun).
+        Qoida/geozona o'zgarishi shu vaqt ichida kechikib kuchga kiradi. 0 = o'chirilgan (testlar)."""
+        self.cache_ttl = cache_ttl
+        self._cache: dict[tuple, tuple[float, object]] = {}
         self.sf = session_factory
         self.transports = transports if transports is not None else delivery.build_transports()
         self.clock = clock or (lambda: datetime.now(timezone.utc))
 
     # ---------- umumiy yordamchilar ----------
     async def _ctx(self, s: AsyncSession, org_id: uuid.UUID) -> Ctx:
-        rules = list((await s.execute(select(NotificationRule).where(
-            NotificationRule.organization_id == org_id, NotificationRule.enabled.is_(True)))).scalars())
+        async def load():
+            return list((await s.execute(select(NotificationRule).where(
+                NotificationRule.organization_id == org_id, NotificationRule.enabled.is_(True)))).scalars())
+        rules = await self._cached(("rules", org_id), load)
         return Ctx(s, org_id, self.clock(), self.transports, rules)
+
+    async def _cached(self, key: tuple, loader):
+        if self.cache_ttl <= 0:
+            return await loader()
+        now = time.monotonic()
+        hit = self._cache.get(key)
+        if hit and now - hit[0] < self.cache_ttl:
+            return hit[1]
+        value = await loader()
+        self._cache[key] = (now, value)
+        return value
 
     @staticmethod
     async def _plate(c: Ctx, vehicle_id: uuid.UUID) -> str:
@@ -297,8 +315,10 @@ class EventEngine:
 
     async def _geofences(self, c: Ctx, vid: uuid.UUID, plate: str, positions: list[Position]) -> None:
         s = c.s
-        fences = list((await s.execute(select(Geofence).where(
-            Geofence.organization_id == c.org_id, Geofence.active.is_(True), Geofence.archived_at.is_(None)))).scalars())
+        async def load_fences():
+            return list((await s.execute(select(Geofence).where(
+                Geofence.organization_id == c.org_id, Geofence.active.is_(True), Geofence.archived_at.is_(None)))).scalars())
+        fences = await self._cached(("fences", c.org_id), load_fences)
         if not fences:
             return
         assigned = set((await s.execute(select(GeofenceVehicle.geofence_id).where(GeofenceVehicle.vehicle_id == vid))).scalars())

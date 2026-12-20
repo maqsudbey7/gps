@@ -10,6 +10,7 @@ Qoidalar:
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 from dataclasses import dataclass
@@ -76,7 +77,10 @@ def validate(p: Position, now: datetime) -> str | None:
 
 class IngestService:
     def __init__(self, session_factory: Callable[[], AsyncSession], publisher: Publisher | None = None,
-                 clock: Callable[[], datetime] | None = None, raw_log: str | None = None, events=None) -> None:
+                 clock: Callable[[], datetime] | None = None, raw_log: str | None = None, events=None, buffered_log: bool = False) -> None:
+        self.buffered_log = buffered_log   # True: paket logi navbat orqali guruhlab yoziladi (ACK logni kutmaydi)
+        self._log_q: asyncio.Queue | None = None
+        self._log_task: asyncio.Task | None = None
         self.sf = session_factory
         self.events = events   # services.events.EventEngine (ixtiyoriy)
         self.publisher = publisher
@@ -99,12 +103,42 @@ class IngestService:
     async def log_packet(self, imei: str | None, protocol: str, remote: str | None, raw: bytes, result: str) -> None:
         if self.raw_log != "all" and result == "ok":
             return
+        if self.buffered_log:
+            if self._log_q is None:
+                self._log_q = asyncio.Queue(maxsize=5000)
+                self._log_task = asyncio.create_task(self._log_writer())
+            try:
+                self._log_q.put_nowait(RawPacket(imei=imei, protocol=protocol, remote_addr=remote, payload_hex=raw.hex()[:4096], result=result))
+            except asyncio.QueueFull:
+                log.warning("raw packet log navbati to'ldi, paket logi tashlandi")
+            return
         try:
             async with self.sf() as s:
                 s.add(RawPacket(imei=imei, protocol=protocol, remote_addr=remote, payload_hex=raw.hex()[:4096], result=result))
                 await s.commit()
         except Exception:  # log yozilmasa ham asosiy oqim to'xtamasin
             log.exception("raw packet log yozilmadi")
+
+    async def _log_writer(self) -> None:
+        """Navbatdagi paket loglarini bitta tranzaksiyada guruhlab yozadi (har paketga alohida commit o'rniga)."""
+        assert self._log_q is not None
+        while True:
+            batch = [await self._log_q.get()]
+            await asyncio.sleep(0.2)
+            while not self._log_q.empty() and len(batch) < 200:
+                batch.append(self._log_q.get_nowait())
+            try:
+                async with self.sf() as s:
+                    s.add_all(batch)
+                    await s.commit()
+            except Exception:  # log yozilmasa ham asosiy oqim to'xtamasin
+                log.exception("raw packet log yozilmadi (%d ta)", len(batch))
+
+    async def flush_logs(self) -> None:
+        """Navbatni bo'shatguncha kutadi (to'xtatishdan oldin / testlarda)."""
+        while self._log_q is not None and not self._log_q.empty():
+            await asyncio.sleep(0.05)
+        await asyncio.sleep(0.3)
 
     # --- heartbeat ---
     async def touch(self, dev: DeviceInfo, ignition: bool | None = None, alarm: str | None = None) -> None:

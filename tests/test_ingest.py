@@ -237,3 +237,15 @@ async def test_heartbeat_updates_last_seen(env):
     await svc.touch(info)
     async with sf() as s:
         assert (await s.get(Device, did)).last_seen_at is not None
+
+
+async def test_buffered_raw_log_is_written_in_batches_and_does_not_block(session_factory, env):
+    svc = IngestService(session_factory, raw_log="all", buffered_log=True)
+    for i in range(25):
+        await svc.log_packet(IMEI, "teltonika", "1.2.3.4", bytes([i]), "ok")
+    async with session_factory() as s:
+        assert (await s.execute(select(func.count()).select_from(RawPacket))).scalar() == 0     # hali yozilmagan: javobni kutdirmaydi
+    await svc.flush_logs()
+    async with session_factory() as s:
+        assert (await s.execute(select(func.count()).select_from(RawPacket))).scalar() == 25
+    svc._log_task.cancel()

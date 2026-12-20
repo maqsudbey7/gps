@@ -10,6 +10,7 @@ Natija: yuborilgan/tasdiqlangan paketlar, xatolar, REST p50/p95/max (ms). Bu SQL
 import argparse
 import asyncio
 import math
+import random
 import statistics
 import struct
 import sys
@@ -48,6 +49,7 @@ async def device(imei: str, idx: int, host: str, port: int, seconds: float, inte
             stats["rejected"] += 1
             return
         lat, lon, ang, end = 41.0 + (idx % 50) * 0.01, 69.0 + (idx // 50) * 0.01, 0.0, time.time() + seconds
+        await asyncio.sleep(random.uniform(0, interval))        # qurilmalar bir vaqtda emas, tarqalib boshlaydi (haqiqatga yaqin)
         while time.time() < end:
             ang += 0.0003
             rec = record(datetime.now(timezone.utc), lat + 0.005 * math.sin(ang), lon + 0.005 * math.cos(ang), 40, int(math.degrees(ang)) % 360, 1)

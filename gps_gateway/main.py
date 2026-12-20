@@ -53,7 +53,7 @@ async def start_servers(ingest: IngestService) -> list[GatewayServer]:
 
 async def run() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    servers = await start_servers(IngestService(SessionLocal, RedisPublisher(settings.redis_url), events=EventEngine(SessionLocal)))
+    servers = await start_servers(IngestService(SessionLocal, RedisPublisher(settings.redis_url), events=EventEngine(SessionLocal, cache_ttl=10.0), buffered_log=True))
     if not servers:
         raise SystemExit("Hech bir adapter ishga tushmadi")
     await asyncio.Event().wait()
