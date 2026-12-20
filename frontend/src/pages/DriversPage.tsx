@@ -29,9 +29,14 @@ function DriverForm({ driver, onClose }: { driver?: Driver; onClose: () => void 
       license_number: driver?.license_number ?? "", license_expires_on: driver?.license_expires_on ?? "",
       status: (driver?.status as Form["status"]) ?? "active", note: driver?.note ?? "" },
   });
+  const [shiftOn, setShiftOn] = useState(!!driver?.shift);
+  const [days, setDays] = useState<number[]>(driver?.shift?.days ?? [0, 1, 2, 3, 4]);
+  const [from, setFrom] = useState(driver?.shift?.from ?? "08:00");
+  const [to, setTo] = useState(driver?.shift?.to ?? "18:00");
+  const shiftErr = shiftOn && days.length === 0 ? t("common.required") : undefined;
   const save = useMutation({
     mutationFn: (v: Form) => {
-      const body = { ...v, phone: nullIfEmpty(v.phone), license_number: nullIfEmpty(v.license_number),
+      const body = { ...v, shift: shiftOn ? { days, from, to } : null, phone: nullIfEmpty(v.phone), license_number: nullIfEmpty(v.license_number),
         license_expires_on: nullIfEmpty(v.license_expires_on), note: nullIfEmpty(v.note) };
       return driver ? api(`/drivers/${driver.id}`, { method: "PATCH", body: JSON.stringify(body) })
                     : api("/drivers", { method: "POST", body: JSON.stringify(body) });
@@ -41,7 +46,7 @@ function DriverForm({ driver, onClose }: { driver?: Driver; onClose: () => void 
   });
   return (
     <Modal title={driver ? t("d.edit") : t("d.new")} onClose={onClose}>
-      <form onSubmit={handleSubmit((v) => save.mutate(v))} noValidate className="grid grid-cols-2 gap-3">
+      <form onSubmit={handleSubmit((v) => { if (!shiftErr) save.mutate(v); })} noValidate className="grid grid-cols-2 gap-3">
         <Field label={t("d.first")} error={errors.first_name?.message}><input className={inputCls} {...register("first_name")} /></Field>
         <Field label={t("d.last")} error={errors.last_name?.message}><input className={inputCls} {...register("last_name")} /></Field>
         <Field label={t("d.phone")} error={errors.phone?.message}><input className={inputCls} {...register("phone")} /></Field>
@@ -52,6 +57,22 @@ function DriverForm({ driver, onClose }: { driver?: Driver; onClose: () => void 
         </Field>
         <Field label={t("d.license")}><input className={inputCls} {...register("license_number")} /></Field>
         <Field label={t("d.license_exp")}><input type="date" className={inputCls} {...register("license_expires_on")} /></Field>
+        <fieldset className="col-span-2 space-y-2 rounded-lg border border-slate-200 p-3">
+          <legend className="px-1 text-sm font-medium">{t("d.shift")}</legend>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={shiftOn} onChange={(e) => setShiftOn(e.target.checked)} />{t("d.shift_on")}</label>
+          <p className="text-xs text-slate-500">{t("d.shift_hint")}</p>
+          {shiftOn && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-3" role="group" aria-label={t("d.shift_days")}>{[0, 1, 2, 3, 4, 5, 6].map((d) => (
+                <label key={d} className="flex items-center gap-1 text-sm"><input type="checkbox" checked={days.includes(d)}
+                  onChange={() => setDays((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d].sort()))} />{t(`gf.day.${d}`)}</label>))}</div>
+              {shiftErr && <span role="alert" className="text-xs text-red-600">{shiftErr}</span>}
+              <div className="flex gap-3">
+                <label className="text-sm">{t("gf.from")}<input type="time" className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+                <label className="text-sm">{t("gf.to")}<input type="time" className={inputCls} value={to} onChange={(e) => setTo(e.target.value)} /></label>
+              </div>
+            </div>)}
+        </fieldset>
         <div className="col-span-2"><Field label={t("common.note")}><textarea rows={2} className={inputCls} {...register("note")} /></Field></div>
         <div className="col-span-2 flex justify-end gap-2 pt-2">
           <button type="button" className={btnGhost} onClick={onClose}>{t("common.cancel")}</button>
@@ -126,7 +147,7 @@ export default function DriversPage() {
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-500"><tr>
-              {["d.last", "d.first", "d.phone", "d.license", "d.license_exp", "d.vehicle", "common.status", "common.actions"].map((h) => <th key={h} className="px-3 py-2 font-medium">{t(h)}</th>)}
+              {["d.last", "d.first", "d.phone", "d.license", "d.license_exp", "d.shift", "d.vehicle", "common.status", "common.actions"].map((h) => <th key={h} className="px-3 py-2 font-medium">{t(h)}</th>)}
             </tr></thead>
             <tbody>
               {list.data?.items.map((d) => (
@@ -136,6 +157,7 @@ export default function DriversPage() {
                   <td className="px-3 py-2">{d.phone ?? "—"}</td>
                   <td className="px-3 py-2">{d.license_number ?? "—"}</td>
                   <td className="px-3 py-2">{d.license_expires_on ? formatDate(d.license_expires_on) : "—"}</td>
+                  <td className="px-3 py-2">{d.shift ? `${d.shift.from}–${d.shift.to}` : "—"}</td>
                   <td className="px-3 py-2">{d.vehicle_plate ?? t("d.none")}</td>
                   <td className="px-3 py-2"><StatusBadge status={d.status} /></td>
                   <td className="space-x-2 whitespace-nowrap px-3 py-2">

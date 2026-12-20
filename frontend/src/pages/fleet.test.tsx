@@ -167,3 +167,24 @@ test("transport sahifasi: hujjat muddati o'tgan bo'lsa belgi chiqadi", async () 
   expect(await screen.findByText("Muddati o'tgan")).toBeInTheDocument();
   expect(screen.getByText(/01\.01\.2021/)).toBeInTheDocument();
 });
+
+test("haydovchi smenasi: belgilansa shift yuboriladi, belgilanmasa null", async () => {
+  server(ALL, { "GET /drivers": () => json(page([])), "POST /drivers": () => json({}, 201) });
+  mount("/drivers");
+  await userEvent.click(await screen.findByRole("button", { name: "Qo'shish" }));
+  let dlg = await screen.findByRole("dialog");
+  await userEvent.type(within(dlg).getByLabelText("Ism"), "Ali");
+  await userEvent.type(within(dlg).getByLabelText("Familiya"), "Valiyev");
+  await userEvent.click(within(dlg).getByRole("button", { name: "Saqlash" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+  expect(calls.find((c) => c.method === "POST")!.body).toMatchObject({ shift: null });
+  calls.length = 0;
+  await userEvent.click(await screen.findByRole("button", { name: "Qo'shish" }));
+  dlg = await screen.findByRole("dialog");
+  await userEvent.type(within(dlg).getByLabelText("Ism"), "Bobur");
+  await userEvent.type(within(dlg).getByLabelText("Familiya"), "Karimov");
+  await userEvent.click(within(dlg).getByLabelText("Smena belgilash"));
+  await userEvent.click(within(dlg).getByRole("button", { name: "Saqlash" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+  expect(calls.find((c) => c.method === "POST")!.body).toMatchObject({ shift: { days: [0, 1, 2, 3, 4], from: "08:00", to: "18:00" } });
+});

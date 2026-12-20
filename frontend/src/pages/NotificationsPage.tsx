@@ -189,7 +189,30 @@ function Rules() {
           vehicles={vehicles.data?.items ?? []} geofences={geos.data?.items ?? []} onClose={() => setEditing(null)} />
       )}
       <TelegramBox info={ch.data} />
+      <PhoneBox info={ch.data} />
     </div>
+  );
+}
+
+function PhoneBox({ info }: { info?: ChannelInfo }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [v, setV] = useState("");
+  const digits = v.replace(/[\s+()-]/g, "");
+  const bad = digits !== "" && !/^998\d{9}$/.test(digits);
+  const save = useMutation({ mutationFn: () => api("/notifications/settings", { method: "PUT", body: JSON.stringify({ phone: digits || null }) }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["channels"] }); toast(t("common.saved")); },
+    onError: (e) => toast(e instanceof ApiError ? e.message : t("common.error"), "err") });
+  const sms = info?.channels.find((c) => c.channel === "sms");
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-4">
+      <h2 className="font-semibold text-brand-900">SMS</h2>
+      <p className="mt-1 text-xs text-slate-500">{t("nt.phone")}{sms && !sms.available && ` (${sms.note})`}{info?.my_phone_set && " ✓"}</p>
+      <form className="mt-2 flex items-start gap-2" noValidate onSubmit={(e) => { e.preventDefault(); if (!bad) save.mutate(); }}>
+        <Field label={t("nt.phone")} error={bad ? t("nt.phone.invalid") : undefined}><input className={`${inputCls} w-56`} inputMode="tel" placeholder="998901234567" value={v} onChange={(e) => setV(e.target.value)} /></Field>
+        <button className={`${btnPrimary} mt-6`} disabled={bad || save.isPending}>{t("nt.phone.save")}</button>
+      </form>
+    </section>
   );
 }
 
