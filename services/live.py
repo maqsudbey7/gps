@@ -33,7 +33,15 @@ class MemoryBus:
 
     async def publish(self, org_id: str, payload: dict) -> None:
         for q in list(self.subs.get(org_id, ())):
-            q.put_nowait(payload)
+            try:
+                q.put_nowait(payload)
+            except asyncio.QueueFull:
+                # Sekin obunachi GPS qabul qilishni to'xtatmasin: eng eskisini tashlaymiz (mijoz keyin snapshot oladi)
+                try:
+                    q.get_nowait()
+                    q.put_nowait(payload)
+                except (asyncio.QueueEmpty, asyncio.QueueFull):
+                    pass
 
     async def subscribe(self, org_id: str) -> AsyncIterator[dict]:
         q: asyncio.Queue = asyncio.Queue(maxsize=1000)

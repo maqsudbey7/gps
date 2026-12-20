@@ -5,3 +5,6 @@ __pycache__/
 dev.db
 .pytest_cache/
 reports_data/
+
+load.db*
+dev.db-*

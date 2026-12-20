@@ -267,3 +267,14 @@ async def test_ws_closes_when_role_changes_so_client_reconnects_with_fresh_right
     r = await client.patch(f"/api/v1/users/{seed['viewer_a']}", headers=ha, json={"role_code": "dispatcher"})
     assert r.status_code == 200
     assert await closed_code(ws, 3) == 4401
+
+
+async def test_memory_bus_slow_subscriber_does_not_block_or_raise():
+    from services.live import MemoryBus
+    bus = MemoryBus()
+    q = asyncio.Queue(maxsize=3)
+    bus.subs["o"] = {q}
+    for i in range(10):
+        await bus.publish("o", {"n": i})                 # QueueFull ko'tarilmasligi kerak
+    got = [q.get_nowait()["n"] for _ in range(q.qsize())]
+    assert got == [7, 8, 9]                              # eng yangilari qoladi

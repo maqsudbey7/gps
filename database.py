@@ -8,6 +8,19 @@ from sqlalchemy.orm import DeclarativeBase
 from config import settings
 
 engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+
+if engine.dialect.name == "sqlite":
+    from sqlalchemy import event
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _sqlite_pragmas(dbapi_conn, _record):  # noqa: ANN001
+        """Faqat dev/test (SQLite): WAL va NORMAL sinxronlash o'qish/yozishni parallel qiladi, 'database is locked' kamayadi."""
+        cur = dbapi_conn.cursor()
+        cur.execute("PRAGMA journal_mode=WAL")
+        cur.execute("PRAGMA synchronous=NORMAL")
+        cur.execute("PRAGMA busy_timeout=10000")
+        cur.close()
+
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
 

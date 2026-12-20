@@ -39,6 +39,28 @@ export function useLiveFeed() {
     let stopped = false;
     let attempt = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // Ko'p xabar kelganda sahifa qotmasligi uchun pozitsiyalar yig'ilib, 250 ms da bir marta qo'llanadi (har transport uchun eng yangisi)
+    const pending = new Map<string, Record<string, any>>();
+    let flushTimer: ReturnType<typeof setTimeout> | undefined;
+    const flush = () => {
+      flushTimer = undefined;
+      if (pending.size === 0) return;
+      const batch = [...pending.values()];
+      pending.clear();
+      setRaw((cur) => {
+        let next = cur, unknown = false;
+        for (const m of batch) {
+          const v = next[m.vehicle_id];
+          if (!v) { unknown = true; continue; }
+          if (v.gps_time && new Date(m.gps_time) <= new Date(v.gps_time)) continue; // eski/takror
+          if (next === cur) next = { ...cur };
+          next[m.vehicle_id] = { ...v, lat: m.lat, lon: m.lon, speed_kmh: m.speed_kmh, heading: m.heading,
+            ignition: m.ignition, satellites: m.satellites ?? v.satellites, gps_time: m.gps_time, seen_at: m.seen_at ?? m.gps_time };
+        }
+        if (unknown) loadSnapshot().catch(() => {}); // yangi biriktirilgan transport
+        return next;
+      });
+    };
 
     const schedule = () => {
       attempt += 1;
@@ -60,13 +82,9 @@ export function useLiveFeed() {
           setRaw(Object.fromEntries((m.vehicles as LiveVehicle[]).map((v) => [v.vehicle_id, v])));
           setConn("live");
         } else if (m.type === "position") {
-          setRaw((cur) => {
-            const v = cur[m.vehicle_id];
-            if (!v) { loadSnapshot().catch(() => {}); return cur; } // yangi biriktirilgan transport
-            if (v.gps_time && new Date(m.gps_time) <= new Date(v.gps_time)) return cur; // eski/takror
-            return { ...cur, [m.vehicle_id]: { ...v, lat: m.lat, lon: m.lon, speed_kmh: m.speed_kmh, heading: m.heading,
-              ignition: m.ignition, satellites: m.satellites ?? v.satellites, gps_time: m.gps_time, seen_at: m.seen_at ?? m.gps_time } };
-          });
+          const prev = pending.get(m.vehicle_id);
+          if (!prev || new Date(m.gps_time) > new Date(prev.gps_time)) pending.set(m.vehicle_id, m);
+          if (!flushTimer) flushTimer = setTimeout(flush, 250);
         }
       };
       ws.onclose = async (e) => {
@@ -79,7 +97,7 @@ export function useLiveFeed() {
 
     connect();
     const tick = setInterval(() => setNow(Date.now()), 15_000);
-    return () => { stopped = true; clearTimeout(timer); clearInterval(tick); ws?.close(); };
+    return () => { stopped = true; clearTimeout(timer); clearTimeout(flushTimer); clearInterval(tick); ws?.close(); };
   }, [loadSnapshot]);
 
   const serverNow = now + offset.current;
