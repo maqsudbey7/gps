@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import LiveMap from "../components/LiveMap";
 import { t } from "../i18n";
+import Icon, { type IconName } from "../components/Icon";
 import { formatDateTime } from "../lib/format";
 import { type LiveStatus, type LiveVehicle, STATUS_COLOR, ago } from "../lib/live";
 import { useLiveFeed } from "../lib/useLiveFeed";
@@ -15,29 +16,29 @@ function Dot({ s }: { s: LiveStatus }) {
 const statusLabel = (s: LiveStatus) => t(`conn.${s}`);
 
 function Detail({ v, now, onClose }: { v: LiveVehicle; now: number; onClose: () => void }) {
-  const row = (k: string, val: string) => (
-    <div className="flex justify-between gap-3 py-1"><dt className="text-slate-500">{t(k)}</dt><dd className="text-right font-medium">{val}</dd></div>
+  const row = (k: string, val: string, icon: IconName) => (
+    <div className="flex items-center justify-between gap-3 py-1.5"><dt className="flex items-center gap-2 text-slate-500"><Icon name={icon} size={15} className="text-slate-400" />{t(k)}</dt><dd className="text-right font-medium text-slate-800">{val}</dd></div>
   );
   const ign = v.ignition === null ? t("live.ign.unknown") : v.ignition ? t("live.ign.on") : t("live.ign.off");
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 text-sm" aria-label={v.plate_number} data-testid="live-detail">
+    <section className="rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-sm" aria-label={v.plate_number} data-testid="live-detail">
       <div className="mb-2 flex items-start justify-between">
         <div>
-          <div className="text-lg font-semibold text-brand-900">{v.plate_number}</div>
+          <div className="flex items-center gap-2 text-lg font-semibold text-brand-900"><span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-50 text-brand-600"><Icon name="vehicles" size={18} /></span>{v.plate_number}</div>
           <div className="text-slate-500">{[v.name, v.brand, v.model].filter(Boolean).join(" · ")}</div>
         </div>
-        <button onClick={onClose} aria-label={t("live.detail.close")} className="text-slate-500 hover:text-slate-800">✕</button>
+        <button onClick={onClose} aria-label={t("live.detail.close")} className="rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800"><Icon name="close" size={16} /></button>
       </div>
       <dl className="divide-y divide-slate-100">
-        {row("live.detail.status", `${statusLabel(v.status)}${v.status === "online" ? ` · ${v.moving ? t("live.moving") : t("live.stopped")}` : ""}`)}
-        {row("live.detail.driver", v.driver_name ?? "—")}
-        {row("live.detail.speed", v.speed_kmh != null && v.status === "online" ? `${Math.round(v.speed_kmh)} km/soat` : "—")}
-        {row("live.detail.heading", v.heading != null ? `${Math.round(v.heading)}°` : "—")}
-        {row("live.detail.ignition", ign)}
-        {row("live.detail.coords", v.lat != null && v.lon != null ? `${v.lat.toFixed(5)}, ${v.lon.toFixed(5)}` : t("live.no_position"))}
-        {row("live.detail.sats", v.satellites != null ? String(v.satellites) : "—")}
-        {row("live.detail.gps_time", v.gps_time ? formatDateTime(v.gps_time) : "—")}
-        {row("live.detail.last_data", ago(v.seen_at, now))}
+        {row("live.detail.status", `${statusLabel(v.status)}${v.status === "online" ? ` · ${v.moving ? t("live.moving") : t("live.stopped")}` : ""}`, "live")}
+        {row("live.detail.driver", v.driver_name ?? "—", "user")}
+        {row("live.detail.speed", v.speed_kmh != null && v.status === "online" ? `${Math.round(v.speed_kmh)} km/soat` : "—", "speed")}
+        {row("live.detail.heading", v.heading != null ? `${Math.round(v.heading)}°` : "—", "compass")}
+        {row("live.detail.ignition", ign, "key")}
+        {row("live.detail.coords", v.lat != null && v.lon != null ? `${v.lat.toFixed(5)}, ${v.lon.toFixed(5)}` : t("live.no_position"), "pin")}
+        {row("live.detail.sats", v.satellites != null ? String(v.satellites) : "—", "satellite")}
+        {row("live.detail.gps_time", v.gps_time ? formatDateTime(v.gps_time) : "—", "clock")}
+        {row("live.detail.last_data", ago(v.seen_at, now), "clock")}
       </dl>
       {v.status === "stale" && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-amber-800">{t("live.stale_hint")}</p>}
       {!v.has_device && <p className="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-slate-600">{t("live.no_device")}</p>}
@@ -89,7 +90,7 @@ export default function LivePage() {
           {conn !== "connecting" && vehicles.length === 0 && <li className="p-4 text-sm text-slate-500">{t("live.no_vehicles")}</li>}
           {vehicles.length > 0 && shown.length === 0 && <li className="p-4 text-sm text-slate-500">{t("live.list_empty")}</li>}
           {shown.map((v) => (
-            <li key={v.vehicle_id} className={`flex items-center gap-2 px-3 py-2 ${v.vehicle_id === selected ? "bg-brand-50" : ""}`}>
+            <li key={v.vehicle_id} className={`flex items-center gap-2 px-3 py-2.5 transition-colors hover:bg-slate-50 ${v.vehicle_id === selected ? "bg-brand-50 ring-1 ring-inset ring-brand-100" : ""}`}>
               <input type="checkbox" aria-label={`${t("live.follow")}: ${v.plate_number}`} checked={follow.has(v.vehicle_id)} disabled={v.lat == null}
                 onChange={() => toggleFollow(v.vehicle_id)} />
               <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setSelected(v.vehicle_id)}>
@@ -98,7 +99,7 @@ export default function LivePage() {
                   <span className="block truncate text-sm font-medium">{v.plate_number}</span>
                   <span className="block truncate text-xs text-slate-500">{v.driver_name ?? v.name ?? "—"}</span>
                 </span>
-                <span className="text-xs text-slate-600">{v.status === "online" && v.speed_kmh != null ? `${Math.round(v.speed_kmh)} km/s` : statusLabel(v.status)}</span>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${v.status === "online" ? "bg-green-50 text-green-700" : "bg-slate-100 text-slate-600"}`}>{v.status === "online" && v.speed_kmh != null ? `${Math.round(v.speed_kmh)} km/soat` : statusLabel(v.status)}</span>
               </button>
             </li>
           ))}

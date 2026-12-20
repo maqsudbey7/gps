@@ -104,8 +104,8 @@ test("snapshot: ro'yxat, holat hisoblagichlari va jonli indikator", async () => 
   expect(screen.getByRole("button", { name: /^Barchasi \(2\)/ })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /^Online \(1\)/ })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /^Offline \(1\)/ })).toBeInTheDocument();
-  expect(screen.getByText("60 km/s")).toBeInTheDocument();
-  expect(screen.queryByText("70 km/s")).not.toBeInTheDocument(); // offline transport eski tezlikni ko'rsatmaydi
+  expect(screen.getByText("60 km/soat")).toBeInTheDocument();
+  expect(screen.queryByText("70 km/soat")).not.toBeInTheDocument(); // offline transport eski tezlikni ko'rsatmaydi
   expect(mapProps.vehicles).toHaveLength(2);
 });
 
@@ -149,12 +149,12 @@ test("position xabari yangilaydi; eski yoki takror xabar e'tiborsiz qoldiriladi"
   await screen.findByText("80A123BC");
   const t1 = new Date().toISOString();
   last().push({ type: "position", vehicle_id: "v1", lat: 41.5, lon: 69.5, speed_kmh: 77, heading: 10, ignition: true, gps_time: t1, seen_at: t1 });
-  await waitFor(() => expect(screen.getByText("77 km/s")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText("77 km/soat")).toBeInTheDocument());
   expect(mapProps.vehicles[0].lat).toBe(41.5);
   last().push({ type: "position", vehicle_id: "v1", lat: 1, lon: 1, speed_kmh: 5, gps_time: t0, seen_at: t0 }); // eskirgan
   last().push({ type: "position", vehicle_id: "v1", lat: 2, lon: 2, speed_kmh: 6, gps_time: t1, seen_at: t1 });  // takror
   expect(mapProps.vehicles[0].lat).toBe(41.5);
-  expect(screen.getByText("77 km/s")).toBeInTheDocument();
+  expect(screen.getByText("77 km/soat")).toBeInTheDocument();
 });
 
 test("noma'lum transport uchun position kelsa snapshot REST orqali yangilanadi", async () => {
