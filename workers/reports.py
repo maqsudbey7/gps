@@ -2,7 +2,9 @@
 import asyncio
 import logging
 
-from database import SessionLocal
+from logging_config import setup_logging
+
+from database import ServiceSessionLocal as SessionLocal   # xizmat: RLS filtrisiz
 from services import report_jobs
 
 log = logging.getLogger("reports-worker")
@@ -30,5 +32,5 @@ async def loop(session_factory=SessionLocal, poll: float = POLL_S) -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    setup_logging()
     asyncio.run(loop())

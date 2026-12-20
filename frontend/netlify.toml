@@ -19,3 +19,12 @@
   from = "/*"
   to = "/index.html"
   status = 200
+
+# Xavfsizlik sarlavhalari (frontend statik fayllari uchun). Xarita plitkalari OpenStreetMap'dan; o'z tile serveriga o'tilsa img-src ni yangilang.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "no-referrer"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"

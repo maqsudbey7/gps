@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSock
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import settings
-from database import get_session
+from database import get_session, set_tenant
 from dependencies import require_permission, resolve_user
 from models import User
 from security.permissions import has_permission
@@ -128,6 +128,7 @@ async def ws_live(ws: WebSocket):
         await _send(ws, {"type": "hello", "server_time": datetime.now(timezone.utc).isoformat(),
                          "online_max_minutes": settings.online_max_minutes, "stale_max_minutes": settings.stale_max_minutes})
         async with sf() as s3:
+            await set_tenant(s3, org)
             vehicles = await live.snapshot(s3, org)
         await _send(ws, {"type": "snapshot", "vehicles": vehicles})
         done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)

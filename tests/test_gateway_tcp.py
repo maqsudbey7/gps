@@ -264,3 +264,35 @@ def test_rate_limiter_refills():
     assert rl.allow() and rl.allow() and not rl.allow()
     now[0] = 1.0
     assert rl.allow()
+
+
+async def test_connection_limits_total_and_per_ip_and_counters_released(world):
+    start, _, _ = world
+    srv, port = await start(TeltonikaAdapter(), max_connections=2, max_per_ip=2, login_timeout=5)
+    c1 = await asyncio.open_connection("127.0.0.1", port)
+    c2 = await asyncio.open_connection("127.0.0.1", port)
+    await asyncio.sleep(0.1)
+    r3, w3 = await asyncio.open_connection("127.0.0.1", port)
+    assert await closed(r3) and srv.stats["rejected_limit"] == 1                   # 3-ulanish limitdan oshdi
+    for r, w in (c1, c2):
+        w.close()
+    await asyncio.sleep(0.3)
+    assert srv.active == 0 and srv.per_ip == {}                                     # hisoblagichlar bo'shatildi
+    r4, w4 = await asyncio.open_connection("127.0.0.1", port)
+    w4.write(t_login(IMEI))
+    assert await rd(r4, 1) == b"\x01"                                               # yana ulanish mumkin
+    w4.close()
+
+
+async def test_unauthenticated_connection_is_dropped_after_login_timeout_but_authenticated_is_not(world):
+    start, _, _ = world
+    srv, port = await start(TeltonikaAdapter(), idle_timeout=5, login_timeout=0.4)
+    r, w = await asyncio.open_connection("127.0.0.1", port)                        # hech narsa yubormaydi
+    assert await closed(r, 2.0) and srv.stats["login_timeouts"] == 1
+    r2, w2 = await asyncio.open_connection("127.0.0.1", port)
+    w2.write(t_login(IMEI))
+    assert await rd(r2, 1) == b"\x01"
+    await asyncio.sleep(0.8)                                                        # login'dan keyin login_timeout qo'llanmaydi
+    w2.write(t_packet([t_record(T, 41.3, 69.2)]))
+    assert int.from_bytes(await rd(r2, 4), "big") == 1
+    w2.close()

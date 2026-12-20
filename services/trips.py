@@ -1,6 +1,7 @@
 """Safarlarni saqlash: kunlik (Asia/Tashkent) qayta qurish, qoidalarni o'qish/tekshirish."""
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import asdict, fields
 from datetime import date, datetime, timedelta, timezone
@@ -151,6 +152,26 @@ async def ensure_built(session: AsyncSession, org_id: uuid.UUID, vehicle: Vehicl
     if built:
         await session.commit()
     return built
+
+
+async def build_recent(session_factory, now: datetime | None = None, active_minutes: int = 15, max_vehicles: int = 500) -> int:
+    """Oxirgi `active_minutes` daqiqada ma'lumot yuborgan transportlar uchun BUGUNGI safarlarni qurib/yangilaydi (dashboard uchun fon ishi).
+    Qurilgan vehicle soni qaytadi. Har tashkilot qoidalari alohida olinadi."""
+    from models import Device
+    now = now or datetime.now(timezone.utc)
+    since = now - timedelta(minutes=active_minutes)
+    n = 0
+    async with session_factory() as s:
+        rows = (await s.execute(select(Vehicle).join(Device, Device.vehicle_id == Vehicle.id).where(
+            Device.last_seen_at >= since, Vehicle.archived_at.is_(None), Device.archived_at.is_(None)).limit(max_vehicles))).scalars().all()
+        for v in rows:
+            try:
+                await ensure_built(s, v.organization_id, v, [today()])
+                n += 1
+            except Exception:  # bitta transport xatosi qolganlarini to'xtatmasin
+                logging.getLogger(__name__).exception("safar qurish xatosi vehicle=%s", v.id)
+                await s.rollback()
+    return n
 
 
 def rules_dict(r: TripRules) -> dict:

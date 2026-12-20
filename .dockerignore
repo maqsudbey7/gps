@@ -1,0 +1,18 @@
+# Sirlar va mahalliy ma'lumot image'ga TUSHMASLIGI shart
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+reports_data/
+backups/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.git/
+frontend/node_modules/
+frontend/dist/
+node_modules/
+tests/
+docs/

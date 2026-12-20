@@ -22,18 +22,47 @@ if engine.dialect.name == "sqlite":
         cur.close()
 
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
+# GPS gateway, ishchilar va boshqa xizmat jarayonlari uchun: RLS filtrisiz (ular tashkilotlar bo'ylab ishlaydi). API so'rovlari uchun EMAS.
+ServiceSessionLocal = async_sessionmaker(engine, expire_on_commit=False, info={"rls_bypass": True})
 
 
 class Base(DeclarativeBase):
     pass
 
 
-async def set_tenant(session: AsyncSession, org_id: UUID | None) -> None:
-    """PostgreSQL RLS uchun tenant kontekstini o'rnatadi (tranzaksiya doirasida)."""
-    if session.bind.dialect.name != "postgresql":
+RLS_ORG = "rls_org"        # Session.info kaliti: joriy tashkilot (UUID | None)
+RLS_BYPASS = "rls_bypass"  # Session.info kaliti: True = tenant filtrisiz (xizmat jarayonlari, Super Admin)
+
+
+def apply_rls_context(session, connection) -> None:
+    """Har YANGI tranzaksiya boshida PostgreSQL sessiya sozlamalarini o'rnatadi (set_config(..., true) = tranzaksiya doirasida).
+    commit'dan keyin boshlangan tranzaksiyada ham tenant yo'qolmaydi. SQLite'da hech narsa qilmaydi."""
+    if connection.dialect.name != "postgresql":
         return
-    value = str(org_id) if org_id else ""
-    await session.execute(text("SELECT set_config('app.current_org', :v, true)"), {"v": value})
+    if session.info.get(RLS_BYPASS):
+        connection.execute(text("SELECT set_config('app.bypass_rls', 'on', true), set_config('app.current_org', '', true)"))
+        return
+    org = session.info.get(RLS_ORG)
+    connection.execute(text("SELECT set_config('app.bypass_rls', 'off', true), set_config('app.current_org', :v, true)"),
+                       {"v": str(org) if org else ""})
+
+
+from sqlalchemy import event  # noqa: E402
+from sqlalchemy.orm import Session as _SyncSession  # noqa: E402
+
+
+@event.listens_for(_SyncSession, "after_begin")
+def _rls_after_begin(session, transaction, connection) -> None:  # noqa: ANN001
+    apply_rls_context(session, connection)
+
+
+async def set_tenant(session: AsyncSession, org_id: UUID | None, *, bypass: bool = False) -> None:
+    """Sessiyaning RLS kontekstini belgilaydi. Keyingi barcha tranzaksiyalarda (commit'dan keyin ham) amal qiladi;
+    tranzaksiya allaqachon boshlangan bo'lsa, darhol ham qo'llanadi. `bypass=True` faqat ishonchli kod uchun (Super Admin, xizmatlar)."""
+    session.info[RLS_ORG] = org_id
+    session.info[RLS_BYPASS] = bypass
+    if session.bind is not None and session.bind.dialect.name == "postgresql" and session.in_transaction():
+        await session.run_sync(lambda s: apply_rls_context(s, s.connection()))
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:

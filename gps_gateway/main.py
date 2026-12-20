@@ -5,8 +5,10 @@ import asyncio
 import json
 import logging
 
+from logging_config import setup_logging
+
 from config import settings
-from database import SessionLocal
+from database import ServiceSessionLocal as SessionLocal   # xizmat: RLS filtrisiz
 from gps_gateway.ingest import IngestService
 from services.events import EventEngine
 from gps_gateway.protocols.concox import ConcoxAdapter
@@ -44,7 +46,9 @@ async def start_servers(ingest: IngestService) -> list[GatewayServer]:
         adapter = cls()
         guard = AbuseGuard(settings.gateway_max_auth_failures, settings.gateway_block_minutes * 60)
         srv = GatewayServer(adapter, ingest, idle_timeout=settings.gateway_idle_timeout_s,
-                            max_frames_per_s=settings.gateway_max_frames_per_s, guard=guard)
+                            max_frames_per_s=settings.gateway_max_frames_per_s, guard=guard,
+                            login_timeout=settings.gateway_login_timeout_s, max_connections=settings.gateway_max_connections,
+                            max_per_ip=settings.gateway_max_connections_per_ip)
         port = await srv.start(settings.gateway_host, getattr(settings, port_attr))
         log.info("%s adapteri :%d portda (verified=%s)", name, port, adapter.verified)
         servers.append(srv)
@@ -52,7 +56,7 @@ async def start_servers(ingest: IngestService) -> list[GatewayServer]:
 
 
 async def run() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    setup_logging()
     servers = await start_servers(IngestService(SessionLocal, RedisPublisher(settings.redis_url), events=EventEngine(SessionLocal, cache_ttl=10.0), buffered_log=True))
     if not servers:
         raise SystemExit("Hech bir adapter ishga tushmadi")

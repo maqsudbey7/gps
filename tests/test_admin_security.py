@@ -121,3 +121,62 @@ async def test_security_headers_present(client, seed):
     r = await client.get("/api/v1/health")
     for k, v in {"x-content-type-options": "nosniff", "x-frame-options": "DENY", "referrer-policy": "no-referrer", "cache-control": "no-store"}.items():
         assert r.headers.get(k) == v
+
+
+# ================= PHASE 13 kod tuzatishlari =================
+def test_client_ip_trusts_forwarded_for_only_from_trusted_proxy():
+    from security.netutil import resolve_client_ip as ip
+    assert ip("203.0.113.9", "1.2.3.4", "") == "203.0.113.9"                              # proksi sozlanmagan: sarlavha e'tiborsiz
+    assert ip("203.0.113.9", "1.2.3.4", "10.0.0.0/8") == "203.0.113.9"                    # ishonchsiz manba soxtalashtira olmaydi
+    assert ip("10.0.0.5", "1.2.3.4", "10.0.0.0/8") == "1.2.3.4"
+    assert ip("10.0.0.5", "9.9.9.9, 1.2.3.4, 10.0.0.7", "10.0.0.0/8") == "1.2.3.4"        # o'ngdan: oxirgi ishonchsiz hop
+    assert ip("10.0.0.5", "garbage", "10.0.0.0/8") == "10.0.0.5" and ip(None, "1.2.3.4", "10.0.0.0/8") is None
+
+
+async def test_login_rate_limit_uses_forwarded_ip_only_behind_trusted_proxy(client, seed):
+    settings.login_rate_limit_per_min = 2
+    login_limiter.hits.clear()
+    try:
+        async def post(xff):
+            return (await client.post("/api/v1/auth/login", headers={"x-forwarded-for": xff}, json={"email": "n@x.uz", "password": "x"})).status_code
+        # ishonchli proksi YO'Q: sarlavha e'tiborsiz, hamma bitta IP ("testclient"): 3-chisi 429
+        assert [await post("1.1.1.1"), await post("2.2.2.2"), await post("3.3.3.3")] == [401, 401, 429]
+    finally:
+        settings.login_rate_limit_per_min = 0
+        settings.trusted_proxies = ""
+        login_limiter.hits.clear()
+
+
+def test_mfa_key_rotation_decrypts_old_and_rewraps_flag(monkeypatch):
+    monkeypatch.setattr(settings, "secret_key", "old-key-old-key-old-key-old-key-1234")
+    old = secrets.encrypt("JBSWY3DPEHPK3PXP")
+    monkeypatch.setattr(settings, "secret_key", "new-key-new-key-new-key-new-key-1234")
+    with pytest.raises(ValueError):
+        secrets.decrypt(old)                                       # eski kalit ko'rsatilmaguncha ochilmaydi
+    monkeypatch.setattr(settings, "secret_key_previous", "old-key-old-key-old-key-old-key-1234")
+    assert secrets.decrypt(old) == "JBSWY3DPEHPK3PXP" and secrets.needs_rewrap(old)
+    fresh = secrets.encrypt("JBSWY3DPEHPK3PXP")
+    assert not secrets.needs_rewrap(fresh) and secrets.decrypt(fresh) == "JBSWY3DPEHPK3PXP"
+
+
+async def test_unreadable_mfa_secret_gives_401_not_500(client, seed, session, monkeypatch):
+    h = await auth_header(client, "admin_a@x.uz")
+    secret = (await client.post("/api/v1/auth/mfa/setup", headers=h)).json()["secret"]
+    await client.post("/api/v1/auth/mfa/verify", headers=h, json={"code": pyotp.TOTP(secret).now()})
+    monkeypatch.setattr(settings, "secret_key", "rotated-key-rotated-key-rotated-key-12")        # kalit yo'qolgan/almashgan
+    r = await client.post("/api/v1/auth/login", json={"email": "admin_a@x.uz", "password": PASSWORD, "code": "123456"})
+    assert r.status_code == 401 and "Administratorga" in r.json()["detail"]
+
+
+async def test_sensitive_endpoints_rate_limited(client, seed):
+    from security.ratelimit import sensitive_limiter
+    settings.sensitive_rate_limit_per_min = 2
+    sensitive_limiter.hits.clear()
+    try:
+        codes = [(await client.post("/api/v1/auth/password/forgot", json={"email": "x@x.uz"})).status_code for _ in range(4)]
+        assert codes == [202, 202, 429, 429]
+        # boshqa endpoint alohida hisoblanadi
+        assert (await client.post("/api/v1/auth/password/reset", json={"token": "x" * 20, "new_password": "Whatever-Pass-123"})).status_code != 429
+    finally:
+        settings.sensitive_rate_limit_per_min = 0
+        sensitive_limiter.hits.clear()

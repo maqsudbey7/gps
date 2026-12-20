@@ -62,13 +62,17 @@ class RateLimiter:
 
 class GatewayServer:
     def __init__(self, adapter: ProtocolAdapter, ingest: IngestService, *, idle_timeout: float = 300,
-                 max_frames_per_s: float = 100, guard: AbuseGuard | None = None) -> None:
+                 max_frames_per_s: float = 100, guard: AbuseGuard | None = None, login_timeout: float = 30,
+                 max_connections: int = 20000, max_per_ip: int = 1000) -> None:
+        self.login_timeout, self.max_connections, self.max_per_ip = login_timeout, max_connections, max_per_ip
+        self.active = 0
+        self.per_ip: dict[str, int] = {}
         self.adapter, self.ingest = adapter, ingest
         self.idle_timeout, self.max_fps = idle_timeout, max_frames_per_s
         self.guard = guard or AbuseGuard(5, 600)
         self.connections: dict[str, asyncio.StreamWriter] = {}
         self.server: asyncio.AbstractServer | None = None
-        self.stats = {"connections": 0, "frames": 0, "rejected_logins": 0}
+        self.stats = {"connections": 0, "frames": 0, "rejected_logins": 0, "rejected_limit": 0, "login_timeouts": 0}
 
     async def start(self, host: str, port: int) -> int:
         self.server = await asyncio.start_server(self._handle, host, port)
@@ -89,6 +93,12 @@ class GatewayServer:
         if self.guard.is_blocked(ip):
             writer.close()
             return
+        if self.active >= self.max_connections or self.per_ip.get(ip, 0) >= self.max_per_ip:
+            self.stats["rejected_limit"] += 1          # ulanishlar limiti: javobsiz yopamiz (resurs tejash)
+            writer.close()
+            return
+        self.active += 1
+        self.per_ip[ip] = self.per_ip.get(ip, 0) + 1
         self.stats["connections"] += 1
         session = self.adapter.new_session()
         limiter = RateLimiter(self.max_fps)
@@ -96,8 +106,11 @@ class GatewayServer:
         try:
             while True:
                 try:
-                    data = await asyncio.wait_for(reader.read(4096), self.idle_timeout)
+                    # login qilmagan ulanish uchun qisqa timeout, login qilingandan keyin odatiy bo'sh turish timeouti
+                    data = await asyncio.wait_for(reader.read(4096), self.idle_timeout if dev is not None else min(self.idle_timeout, self.login_timeout))
                 except asyncio.TimeoutError:
+                    if dev is None:
+                        self.stats["login_timeouts"] += 1
                     break  # bo'sh turish timeouti
                 if not data:
                     break
@@ -154,6 +167,10 @@ class GatewayServer:
         except Exception:
             log.exception("ulanish xatosi %s", remote)
         finally:
+            self.active -= 1
+            self.per_ip[ip] = self.per_ip.get(ip, 1) - 1
+            if self.per_ip[ip] <= 0:
+                self.per_ip.pop(ip, None)
             if dev and self.connections.get(dev.imei) is writer:
                 del self.connections[dev.imei]
             writer.close()

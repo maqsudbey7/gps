@@ -1,12 +1,20 @@
-"""Boshlang'ich sxema: jadvallar, PostGIS, GPS partitionlar, RLS, audit himoyasi, rollar."""
-from alembic import op
+"""Boshlang'ich sxema (QOTIRILGAN): jadvallar 0001_schema.sql dan, PostGIS, GPS partitsiyalar, RLS, audit himoyasi, rollar.
 
-import models  # noqa: F401
-from database import Base
+MUHIM: bu migratsiya endi joriy modellarga bog'liq EMAS (avval `create_all` ishlatilardi). Model o'zgarsa, YANGI migratsiya (0002, ...) yozing;
+tests/test_schema_migrations.py modellar bilan qotirilgan sxema farqini aniqlaydi. PostgreSQL'da hali hech qachon ishga tushirilmagan (NOT TESTED).
+"""
+import pathlib
+from datetime import date
+
+from alembic import op
 
 revision = "0001"
 down_revision = None
 
+SCHEMA_SQL = pathlib.Path(__file__).with_name("0001_schema.sql")
+
+# RLS siyosati qo'llanadigan jadvallar (QOTIRILGAN). `users` va `audit_log` ataylab chiqarilgan: foydalanuvchi kirishda tenant hali noma'lum,
+# audit jurnali esa Super Admin va xizmatlar tomonidan tashkilotlar bo'ylab o'qiladi (ilova darajasida filtrlanadi).
 TENANT_TABLES = ["vehicles", "drivers", "devices", "device_assignments", "vehicle_documents",
                  "maintenance_records", "trips", "stops", "trip_builds", "geofences", "geofence_vehicles",
                  "geofence_states", "geofence_events", "events", "notification_rules", "notifications",
@@ -15,13 +23,21 @@ TENANT_TABLES = ["vehicles", "drivers", "devices", "device_assignments", "vehicl
 ROLES = [("super_admin", "Super Admin"), ("org_admin", "Tashkilot administratori"),
          ("manager", "Menejer"), ("dispatcher", "Dispetcher"), ("viewer", "Kuzatuvchi")]
 
+# Tenant yoki xizmat/Super Admin "bypass" sozlamasi (database.apply_rls_context har tranzaksiyada o'rnatadi)
+RLS_PREDICATE = ("(current_setting('app.bypass_rls', true) = 'on' "
+                 "OR organization_id::text = current_setting('app.current_org', true))")
+
+
+def _month_start(d: date, add: int = 0) -> date:
+    m = d.year * 12 + d.month - 1 + add
+    return date(m // 12, m % 12 + 1, 1)
+
 
 def upgrade():
     conn = op.get_bind()
     op.execute("CREATE EXTENSION IF NOT EXISTS postgis")
-    # gps_points oylik partition bilan qo'lda yaratiladi
-    tables = [t for n, t in Base.metadata.tables.items() if n != "gps_points"]
-    Base.metadata.create_all(conn, tables=tables)
+    for stmt in [s.strip() for s in SCHEMA_SQL.read_text(encoding="utf-8").split(";\n\n") if s.strip()]:
+        conn.exec_driver_sql(stmt)
 
     op.execute("""
         CREATE TABLE gps_points (
@@ -40,18 +56,22 @@ def upgrade():
             PRIMARY KEY (device_id, gps_time)
         ) PARTITION BY RANGE (gps_time)""")
     op.execute("CREATE TABLE gps_points_default PARTITION OF gps_points DEFAULT")
+    # Joriy va keyingi 3 oy partitsiyalari oldindan yaratiladi; keyingilarini workers/maintenance.py yaratib boradi.
+    # (DEFAULT partitsiyada allaqachon qator bo'lsa, o'sha oraliqdagi partitsiya yaratib bo'lmaydi, shuning uchun partitsiyalar OLDINDAN yaratiladi.)
+    today = date.today()
+    for k in range(0, 4):
+        a, b = _month_start(today, k), _month_start(today, k + 1)
+        op.execute(f"CREATE TABLE gps_points_{a:%Y_%m} PARTITION OF gps_points FOR VALUES FROM ('{a}') TO ('{b}')")
     op.execute("CREATE INDEX ix_gps_points_vehicle_time ON gps_points (vehicle_id, gps_time)")
     op.execute("CREATE INDEX ix_gps_points_org ON gps_points (organization_id)")
-    op.execute("CREATE INDEX ix_gps_points_geom ON gps_points USING gist (geom)")
+    op.execute("CREATE INDEX ix_gps_points_geom ON gps_points USING gist (geom)")   # TODO: yozuv yukini o'lchab qayta ko'rib chiqish (audit 2.3)
     op.execute("CREATE INDEX ix_gps_points_time_brin ON gps_points USING brin (gps_time)")
 
-    # Tenant isolation (RLS). Ilova roli jadval egasi bo'lmasligi shart (FORCE bilan ham himoyalangan).
+    # Tenant izolyatsiyasi (RLS). Ilova roli jadval egasi bo'lmasligi shart (FORCE bilan ham himoyalangan).
     for t in TENANT_TABLES:
         op.execute(f"ALTER TABLE {t} ENABLE ROW LEVEL SECURITY")
         op.execute(f"ALTER TABLE {t} FORCE ROW LEVEL SECURITY")
-        op.execute(f"""CREATE POLICY tenant_isolation ON {t}
-            USING (organization_id::text = current_setting('app.current_org', true))
-            WITH CHECK (organization_id::text = current_setting('app.current_org', true))""")
+        op.execute(f"CREATE POLICY tenant_isolation ON {t} USING {RLS_PREDICATE} WITH CHECK {RLS_PREDICATE}")
 
     # Audit log faqat qo'shiladi
     op.execute("""CREATE FUNCTION audit_log_immutable() RETURNS trigger AS $$
@@ -64,5 +84,9 @@ def upgrade():
 
 
 def downgrade():
+    conn = op.get_bind()
     op.execute("DROP TABLE IF EXISTS gps_points CASCADE")
-    Base.metadata.drop_all(op.get_bind(), tables=[t for n, t in Base.metadata.tables.items() if n != "gps_points"])
+    names = [s.split("(")[0].split()[-1] for s in SCHEMA_SQL.read_text(encoding="utf-8").split(";\n\n") if s.strip().startswith("CREATE TABLE")]
+    for n in reversed(names):
+        conn.exec_driver_sql(f"DROP TABLE IF EXISTS {n} CASCADE")
+    op.execute("DROP FUNCTION IF EXISTS audit_log_immutable() CASCADE")

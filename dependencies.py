@@ -6,7 +6,9 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from config import settings
 from database import get_session, set_tenant
+from security.netutil import resolve_client_ip
 from models import Organization, User, UserSession
 from security.permissions import has_permission
 from security.tokens import decode_access_token
@@ -15,7 +17,8 @@ bearer = HTTPBearer(auto_error=False)
 
 
 def client_ip(request: Request) -> str | None:
-    return request.client.host if request.client else None
+    peer = request.client.host if request.client else None
+    return resolve_client_ip(peer, request.headers.get("x-forwarded-for"), settings.trusted_proxies)
 
 
 async def resolve_user(session: AsyncSession, token: str) -> tuple[User, uuid.UUID, dict]:
@@ -41,7 +44,8 @@ async def current_user(creds: HTTPAuthorizationCredentials | None = Depends(bear
     if not creds:
         raise HTTPException(401, "Autentifikatsiya talab qilinadi")
     user, sid, _ = await resolve_user(session, creds.credentials)
-    await set_tenant(session, user.organization_id)  # PostgreSQL RLS kontekst
+    # PostgreSQL RLS: tashkilot foydalanuvchisi faqat o'z tashkilotini ko'radi; Super Admin (tashkilotsiz) hamma tashkilotni
+    await set_tenant(session, user.organization_id, bypass=user.organization_id is None and user.role_code == "super_admin")
     user._sid = sid  # type: ignore[attr-defined]
     return user
 

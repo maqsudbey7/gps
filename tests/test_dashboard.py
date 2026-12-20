@@ -74,3 +74,36 @@ async def test_super_admin_sees_all_orgs(client, seed, session_factory):
 
 async def test_dashboard_requires_auth(client, seed):
     assert (await client.get("/api/v1/dashboard")).status_code == 401
+
+
+async def test_dashboard_get_never_builds_trips_or_writes(client, seed, monkeypatch):
+    from services import trips as tsvc
+
+    async def boom(*a, **k):
+        raise AssertionError("dashboard GET safar qurmasligi kerak")
+
+    monkeypatch.setattr(tsvc, "ensure_built", boom)
+    d = (await client.get("/api/v1/dashboard", headers=await auth_header(client, "admin_a@x.uz"))).json()
+    assert d["trips_today"] == 0 and d["distance_today_km"] == 0
+
+
+async def test_build_recent_builds_only_recently_active_vehicles(session_factory, seed, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from models import Device, Vehicle
+    from services import trips as tsvc
+    now = datetime.now(timezone.utc)
+    async with session_factory() as s:
+        va, vb = Vehicle(organization_id=seed["org_a"], plate_number="BR1AAA"), Vehicle(organization_id=seed["org_a"], plate_number="BR2BBB")
+        s.add_all([va, vb])
+        await s.flush()
+        s.add_all([Device(organization_id=seed["org_a"], imei="111111111111111", vehicle_id=va.id, last_seen_at=now - timedelta(minutes=2)),
+                   Device(organization_id=seed["org_a"], imei="222222222222222", vehicle_id=vb.id, last_seen_at=now - timedelta(hours=3))])
+        await s.commit()
+    built = []
+
+    async def fake(session, org, vehicle, days, rules=None):
+        built.append(vehicle.plate_number)
+        return 1
+
+    monkeypatch.setattr(tsvc, "ensure_built", fake)
+    assert await tsvc.build_recent(session_factory, now) == 1 and built == ["BR1AAA"]

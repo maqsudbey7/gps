@@ -4,7 +4,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from config import settings
-from database import SessionLocal
+from logging_config import setup_logging
+from database import ServiceSessionLocal, SessionLocal
 from routers import (admin, fuel as fuel_router, analytics, auth, dashboard, devices, drivers, geofences, health, live, notifications, reports, trips,
                      users, vehicles)
 from services.live import MemoryBus, RedisBus
@@ -23,12 +24,12 @@ async def lifespan(app: FastAPI):
         from gps_gateway.ingest import IngestService
         from gps_gateway.main import start_servers
         from services.events import EventEngine
-        engine = EventEngine(SessionLocal, cache_ttl=10.0)
-        servers = await start_servers(IngestService(SessionLocal, app.state.bus, events=engine, buffered_log=True))
+        engine = EventEngine(ServiceSessionLocal, cache_ttl=10.0)
+        servers = await start_servers(IngestService(ServiceSessionLocal, app.state.bus, events=engine, buffered_log=True))
         from workers.monitor import loop as monitor_loop   # dev: monitor ham shu jarayonda
         monitor_task = asyncio.create_task(monitor_loop(engine, 5))
         from workers.reports import loop as reports_loop
-        reports_task = asyncio.create_task(reports_loop(SessionLocal, 1))
+        reports_task = asyncio.create_task(reports_loop(ServiceSessionLocal, 1))
     yield
     for task in (monitor_task, reports_task):
         if task:
@@ -38,6 +39,7 @@ async def lifespan(app: FastAPI):
     await app.state.bus.close()
 
 
+setup_logging()
 app = FastAPI(title="NAVOI GPS EXPORT", version="0.3.0", docs_url="/api/docs", openapi_url="/api/openapi.json",
               lifespan=lifespan)
 

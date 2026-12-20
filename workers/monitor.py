@@ -2,8 +2,10 @@
 import asyncio
 import logging
 
-from database import SessionLocal
-from services import delivery
+from logging_config import setup_logging
+
+from database import ServiceSessionLocal as SessionLocal   # xizmat: RLS filtrisiz
+from services import delivery, trips
 from services.events import EventEngine
 
 log = logging.getLogger("monitor")
@@ -16,9 +18,17 @@ async def tick(engine: EventEngine) -> dict:
     return stats
 
 
+TRIPS_EVERY_S = 60
+
+
 async def loop(engine: EventEngine, interval: float = INTERVAL_S) -> None:
+    since_trips = TRIPS_EVERY_S
     while True:
         try:
+            since_trips += interval
+            if since_trips >= TRIPS_EVERY_S:       # dashboard uchun bugungi safarlar (GET so'rovi yozmasligi uchun shu yerda quriladi)
+                since_trips = 0
+                await trips.build_recent(SessionLocal)
             s = await tick(engine)
             if any(s.values()):
                 log.info("monitor: %s", s)
@@ -28,7 +38,7 @@ async def loop(engine: EventEngine, interval: float = INTERVAL_S) -> None:
 
 
 async def run() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    setup_logging()
     engine = EventEngine(SessionLocal)
     log.info("monitor ishga tushdi (kanallar: %s)", ", ".join(engine.transports) or "faqat web")
     await loop(engine)

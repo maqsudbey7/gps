@@ -1,3 +1,4 @@
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -11,6 +12,7 @@ from security.passwords import hash_password, validate_strength, verify_password
 from security.tokens import REFRESH_DAYS, create_access_token, hash_token, new_opaque_token
 from services import audit
 
+logger = logging.getLogger(__name__)
 MAX_FAILED = 5
 LOCK_MINUTES = 15
 RESET_MINUTES = 30
@@ -72,7 +74,14 @@ async def login(session: AsyncSession, email: str, password: str, code: str | No
             log(False, "mfa_required")
             await session.commit()
             raise HTTPException(401, "mfa_required")
-        if not mfa.verify_code(secrets.decrypt(user.mfa_secret), code):
+        try:
+            code_ok = mfa.verify_code(secrets.decrypt(user.mfa_secret), code)
+        except ValueError:     # SECRET_KEY o'zgargan: 500 emas, aniq xabar va jurnal
+            logger.error("MFA siri ochilmadi (user=%s): SECRET_KEY/SECRET_KEY_PREVIOUS ni tekshiring", user.id)
+            log(False, "mfa_unreadable")
+            await session.commit()
+            raise HTTPException(401, "Tasdiqlash kodini tekshirib bo'lmadi. Administratorga murojaat qiling")
+        if not code_ok:
             user.failed_logins += 1
             log(False, "bad_mfa")
             await session.commit()
