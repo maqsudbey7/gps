@@ -111,3 +111,12 @@ masofa (transport × kun jadvali), to'xtashlar, tezlik qoidabuzarliklari, geozon
 - PDF da kirill harflari uchun TTF shrift kerak: Windows'da Arial, Linux'da DejaVu/Liberation avtomatik topiladi (Dockerfile'da `fonts-dejavu-core`). Topilmasa «?» chiqadi va PDF'da ogohlantirish yoziladi.
 - Excel kataklari `=`, `+`, `-`, `@` bilan boshlansa boshiga `'` qo'yiladi (formula in'ektsiyasidan himoya).
 - **Ish vaqti ma'lumot uzilishini ham o'z ichiga oladi**: birinchi safar boshidan oxirgi safar oxirigacha oraliqda qurilma aloqasiz (o'chiq, tunnel) bo'lgan vaqt ham «bo'sh turish»ga kiradi va «harakat ulushi»ni pasaytiradi. Aloqa uzilishlarini alohida ajratish keyingi bosqichga qoldirilgan.
+
+## Yoqilg'i
+
+- Datchik manbasi (`io_N`) va kalibrovka jadvali `[xom, litr]` foydalanuvchi tomonidan kiritiladi; qurilma qaysi IO yoqilg'i ekanini o'zi aytmaydi.
+- Litr = jadval bo'yicha chiziqli interpolyatsiya. Jadval diapazonidan ±2% dan tashqarida litr hisoblanmaydi (ekstrapolyatsiya yo'q). Jadval bo'lmasa faqat xom qiymat ko'rsatiladi.
+- Silliqlash: harakatlanuvchi mediana (`smoothing` nuqta).
+- Quyish/kamayish faqat transport turgan paytda (tezlik ≤ 5 km/soat) baholanadi: segment boshi va oxiridagi median farqi chegaradan (`refuel_min_l` / `drain_min_l`) katta bo'lsa hodisa. Kamayish — ehtimoliy oqish yoki o'g'irlik, aniq xulosa emas.
+- Sarf = (boshlang'ich − oxirgi daraja) + quyilgan − kamaygan. l/100 km = sarf / masofa × 100 (masofa ≥ 1 km bo'lsa).
+- Aniqlik datchik va kalibrovka sifatiga bog'liq; haqiqiy qurilmada sinalmagan (NOT TESTED).
