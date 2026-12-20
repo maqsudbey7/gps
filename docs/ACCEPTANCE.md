@@ -154,3 +154,19 @@
 | PostgreSQL/PostGIS migratsiyasi, RLS | NOT TESTED | PostgreSQL ishga tushirilmagan |
 | Docker Compose (gateway, monitor, reports-worker) | NOT TESTED | Docker yo'q |
 | SIM balansi | OLINDI | SIM moduli talab qilinmadi |
+
+## PHASE 12–13 (Super Admin, xavfsizlik) — holat
+
+| Modul | Holat | Izoh |
+|---|---|---|
+| Super Admin API: tashkilotlar (ro'yxat+hisoblagichlar, yaratish+administrator, nomini o'zgartirish, bloklash), global qurilmalar, tizim holati | PASS | pytest (9 test); faqat `super_admin`; audit jurnali |
+| Bloklangan tashkilot: kirish rad etiladi (403), mavjud tokenlar darhol ishlamaydi, sessiyalar bekor qilinadi, qurilmalari GPS serverda rad etiladi (`org_blocked`) | PASS | pytest; B tashkiloti ta'sirlanmaydi |
+| MFA sirlari bazada Fernet bilan shifrlangan (eski ochiq qiymatlar ham o'qiladi) | PASS | pytest; kalit SECRET_KEY dan olinadi, productionda uzun kalit majburiy |
+| `/auth/login` tezlik cheklovi (IP bo'yicha, 429 + Retry-After) | PASS | pytest; xotirada (bitta jarayon) |
+| Xavfsizlik sarlavhalari (nosniff, X-Frame-Options, Referrer-Policy, no-store) | PASS | pytest |
+| Frontend: Super Admin sahifasi (tashkilotlar, bloklash, yangi tashkilot, qurilmalar, tizim) | PASS | Vitest + brauzer |
+| CSRF himoyasi | KERAK EMAS (hozir) | token `Authorization` sarlavhasida; cookie ishlatilsa qayta ko'rib chiqiladi |
+| Tezlik cheklovi ko'p jarayonli muhitda (Redis) | NOT TESTED | YOZILMAGAN |
+| Fayl yuklash moduli (antivirus/MIME tekshiruvi) | NOT TESTED | YOZILMAGAN: hozir fayl yuklash yo'q |
+| Zaxira nusxa (backup) va tiklash | NOT TESTED | YOZILMAGAN |
+| Server resurslari (CPU/RAM) va jarayonlar monitoringi | NOT TESTED | YOZILMAGAN: tizim sahifasi faqat baza ko'rsatkichlarini beradi |

@@ -68,7 +68,7 @@ class User(Base, TimestampMixin):
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(TS)
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
-    mfa_secret: Mapped[str | None] = mapped_column(String(64))  # TODO: shifrlash (PHASE 13)
+    mfa_secret: Mapped[str | None] = mapped_column(String(200))  # Fernet bilan shifrlangan (security/secrets.py)
     telegram_chat_id: Mapped[str | None] = mapped_column(String(32))
     phone: Mapped[str | None] = mapped_column(String(20))   # SMS bildirishnomalari uchun (998XXXXXXXXX)
 

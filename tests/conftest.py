@@ -11,6 +11,10 @@ from security.passwords import hash_password
 
 PASSWORD = "Strong-Pass-123"
 
+from config import settings  # noqa: E402
+
+settings.login_rate_limit_per_min = 0   # testlarda ko'p marta kiriladi; tezlik cheklovi alohida testda yoqiladi
+
 
 @pytest_asyncio.fixture
 async def session_factory():

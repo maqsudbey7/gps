@@ -5,7 +5,7 @@ from fastapi import FastAPI
 
 from config import settings
 from database import SessionLocal
-from routers import (fuel as fuel_router, analytics, auth, dashboard, devices, drivers, geofences, health, live, notifications, reports, trips,
+from routers import (admin, fuel as fuel_router, analytics, auth, dashboard, devices, drivers, geofences, health, live, notifications, reports, trips,
                      users, vehicles)
 from services.live import MemoryBus, RedisBus
 
@@ -40,11 +40,23 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="NAVOI GPS EXPORT", version="0.3.0", docs_url="/api/docs", openapi_url="/api/openapi.json",
               lifespan=lifespan)
+
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    resp = await call_next(request)
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Referrer-Policy", "no-referrer")
+    resp.headers.setdefault("Cache-Control", "no-store")          # API javoblari (token, shaxsiy ma'lumot) keshlanmasin
+    return resp
+
+
 # Lifespan ishga tushmagan holatda (testlar) ham ishlashi uchun standart qiymatlar:
 app.state.session_factory = SessionLocal
 app.state.live_connections = {}
 app.state.live_ping_interval = 30
 
 for r in (health.router, auth.router, users.router, dashboard.router, vehicles.router, drivers.router,
-          devices.router, live.router, trips.router, geofences.router, notifications.router, reports.router, analytics.router, fuel_router.router):
+          devices.router, live.router, trips.router, geofences.router, notifications.router, reports.router, analytics.router, fuel_router.router, admin.router):
     app.include_router(r, prefix="/api/v1")

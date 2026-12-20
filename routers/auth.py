@@ -8,7 +8,8 @@ from database import get_session
 from dependencies import client_ip, current_user
 from models import User
 from schemas.auth import ForgotIn, LoginIn, MfaCodeIn, RefreshIn, ResetIn, TokenOut, MeOut, UserOut
-from security import mfa
+from security import mfa, secrets
+from security.ratelimit import limit_login
 from security.permissions import ROLE_PERMISSIONS
 from services import auth as svc
 
@@ -16,7 +17,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 log = logging.getLogger(__name__)
 
 
-@router.post("/login", response_model=TokenOut)
+@router.post("/login", response_model=TokenOut, dependencies=[Depends(limit_login)])
 async def login(body: LoginIn, request: Request, session: AsyncSession = Depends(get_session)):
     return await svc.login(session, body.email, body.password, body.code, client_ip(request),
                            request.headers.get("user-agent"))
@@ -49,7 +50,7 @@ async def reset(body: ResetIn, session: AsyncSession = Depends(get_session)):
 @router.post("/mfa/setup")
 async def mfa_setup(user: User = Depends(current_user), session: AsyncSession = Depends(get_session)):
     secret = mfa.new_secret()
-    user.mfa_secret, user.mfa_enabled = secret, False
+    user.mfa_secret, user.mfa_enabled = secrets.encrypt(secret), False
     await session.commit()
     return {"secret": secret, "otpauth_uri": mfa.provisioning_uri(secret, user.email)}
 
@@ -57,7 +58,7 @@ async def mfa_setup(user: User = Depends(current_user), session: AsyncSession = 
 @router.post("/mfa/verify", status_code=204)
 async def mfa_verify(body: MfaCodeIn, user: User = Depends(current_user), session: AsyncSession = Depends(get_session)):
     from fastapi import HTTPException
-    if not user.mfa_secret or not mfa.verify_code(user.mfa_secret, body.code):
+    if not user.mfa_secret or not mfa.verify_code(secrets.decrypt(user.mfa_secret), body.code):
         raise HTTPException(400, "Kod noto'g'ri")
     user.mfa_enabled = True
     await session.commit()

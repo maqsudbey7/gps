@@ -7,6 +7,7 @@ import AnalyticsPage from "./pages/AnalyticsPage";
 import DashboardPage from "./pages/DashboardPage";
 import DevicesPage from "./pages/DevicesPage";
 import DriversPage from "./pages/DriversPage";
+import AdminPage from "./pages/AdminPage";
 import FuelPage from "./pages/FuelPage";
 import GeofencesPage from "./pages/GeofencesPage";
 import LivePage from "./pages/LivePage";
@@ -31,13 +32,14 @@ export function AppRoutes() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route element={<Protected />}>
-        <Route path="/" element={<DashboardPage />} />
+        <Route path="/" element={<Home />} />
         <Route path="/live" element={<LivePage />} />
         <Route path="/geofences" element={<GeofencesPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/analytics" element={<AnalyticsPage />} />
         <Route path="/fuel" element={<FuelPage />} />
+        <Route path="/admin" element={<AdminPage />} />
         <Route path="/routes" element={<RoutesPage />} />
         <Route path="/trips" element={<TripsPage />} />
         <Route path="/vehicles" element={<VehiclesPage />} />
@@ -48,6 +50,12 @@ export function AppRoutes() {
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
+}
+
+/** Super Admin tashkilotga bog'lanmagan: bosh sahifa o'rniga admin panelga yo'naltiriladi. */
+function Home() {
+  const { user } = useAuth();
+  return user?.organization_id == null ? <Navigate to="/admin" replace /> : <DashboardPage />;
 }
 
 export default function App() {

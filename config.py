@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://navoi:change_me@localhost:5432/navoi_gps"
     redis_url: str = "redis://localhost:6379/0"
     secret_key: str = "dev-only-change-me"
+    login_rate_limit_per_min: int = 20  # bir IP dan /auth/login; 0 = o'chirilgan (testlar)
     timezone: str = "Asia/Tashkent"
     # Qurilma holati chegaralari (daqiqa) — TAXMIN, tashkilot darajasida o'zgartiriladi
     online_max_minutes: int = 5

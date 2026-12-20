@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import settings
 from gps_gateway.protocols.base import ALARM_CODES, Position
-from models import Device, GpsPoint, RawPacket
+from models import Device, GpsPoint, RawPacket, Organization
 
 log = logging.getLogger(__name__)
 
@@ -95,6 +95,10 @@ class IngestService:
             return None, "unknown_device"
         if d.archived_at is not None or d.status != "active":
             return None, "device_disabled"
+        async with self.sf() as s2:
+            org = await s2.get(Organization, d.organization_id)
+        if org is None or org.status != "active":
+            return None, "org_blocked"
         if d.protocol and d.protocol != adapter_name:
             return None, "protocol_mismatch"
         return DeviceInfo(d.id, d.organization_id, d.imei, d.protocol), "ok"

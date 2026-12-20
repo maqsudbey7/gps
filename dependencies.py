@@ -7,7 +7,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_session, set_tenant
-from models import User, UserSession
+from models import Organization, User, UserSession
 from security.permissions import has_permission
 from security.tokens import decode_access_token
 
@@ -29,6 +29,10 @@ async def resolve_user(session: AsyncSession, token: str) -> tuple[User, uuid.UU
     user = await session.get(User, user_id)
     if not s or s.revoked or s.user_id != user_id or not user or not user.is_active:
         raise HTTPException(401, "Sessiya bekor qilingan")
+    if user.organization_id is not None:
+        org = await session.get(Organization, user.organization_id)
+        if org is None or org.status != "active":
+            raise HTTPException(403, "Tashkilot bloklangan. Administrator bilan bog'laning")
     return user, sid, data
 
 

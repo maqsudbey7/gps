@@ -5,8 +5,8 @@ from fastapi import HTTPException
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models import LoginHistory, PasswordReset, User, UserSession
-from security import mfa
+from models import LoginHistory, PasswordReset, User, UserSession, Organization
+from security import mfa, secrets
 from security.passwords import hash_password, validate_strength, verify_password
 from security.tokens import REFRESH_DAYS, create_access_token, hash_token, new_opaque_token
 from services import audit
@@ -51,6 +51,12 @@ async def login(session: AsyncSession, email: str, password: str, code: str | No
         raise HTTPException(423, "Hisob vaqtincha bloklangan. Keyinroq urinib ko'ring")
 
     ok = verify_password(password, user.password_hash if user else None)
+    if user and ok and user.is_active and user.organization_id is not None:
+        org = await session.get(Organization, user.organization_id)
+        if org is None or org.status != "active":
+            log(False, "org_blocked")
+            await session.commit()
+            raise HTTPException(403, "Tashkilot bloklangan. Administrator bilan bog'laning")
     if not user or not ok or not user.is_active:
         if user:
             user.failed_logins += 1
@@ -66,7 +72,7 @@ async def login(session: AsyncSession, email: str, password: str, code: str | No
             log(False, "mfa_required")
             await session.commit()
             raise HTTPException(401, "mfa_required")
-        if not mfa.verify_code(user.mfa_secret, code):
+        if not mfa.verify_code(secrets.decrypt(user.mfa_secret), code):
             user.failed_logins += 1
             log(False, "bad_mfa")
             await session.commit()

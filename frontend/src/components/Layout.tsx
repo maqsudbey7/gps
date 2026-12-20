@@ -11,6 +11,7 @@ import LangSwitch from "./LangSwitch";
 // Faqat haqiqatan mavjud sahifalar. Yangi modul tayyor bo'lganda shu yerga qo'shiladi.
 const GROUPS: Record<string, string> = { "nav.dashboard": "Monitoring", "nav.analytics": "Tahlil", "nav.vehicles": "Boshqaruv" };
 const NAV = [
+  { to: "/admin", label: "nav.admin", icon: "geofences" as IconName, end: false, perm: "organizations.read" },
   { to: "/", label: "nav.dashboard", icon: "dashboard" as IconName, end: true, perm: "live.read" },
   { to: "/live", label: "nav.live", icon: "live" as IconName, end: false, perm: "live.read" },
   { to: "/routes", label: "nav.routes", icon: "routes" as IconName, end: false, perm: "trips.read" },
@@ -39,7 +40,7 @@ export default function Layout() {
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-500"><Icon name="satellite" size={18} /></span>{t("app.name")}
         </div>
         <nav className="space-y-0.5" aria-label={t("nav.menu")}>
-          {NAV.filter((n) => can(n.perm)).map((n) => (
+          {NAV.filter((n) => can(n.perm) && (n.perm === "organizations.read" ? true : user?.organization_id != null)).map((n) => (
             <div key={n.to}>
               {GROUPS[n.label] && <div className="mb-1 mt-4 px-3 text-[11px] font-semibold uppercase tracking-wider text-white/40">{GROUPS[n.label]}</div>}
               <NavLink to={n.to} end={n.end} onClick={() => setOpen(false)}

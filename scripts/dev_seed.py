@@ -35,6 +35,7 @@ async def main():
         for email, name, role in (("admin@test.uz", "Test Admin", "org_admin"), ("manager@test.uz", "Test Menejer", "manager"),
                                   ("dispatcher@test.uz", "Test Dispetcher", "dispatcher"), ("viewer@test.uz", "Test Kuzatuvchi", "viewer")):
             s.add(User(email=email, password_hash=h, full_name=name, role_code=role, organization_id=org.id))
+        s.add(User(email="root@test.uz", password_hash=h, full_name="Test Super Admin", role_code="super_admin", organization_id=None))   # faqat lokal demo
         for plate, name, brand, model, imei, phone, (last, first) in TRUCKS:
             v = Vehicle(organization_id=org.id, plate_number=plate, name=name, brand=brand, model=model, vehicle_type="Yuk mashinasi", year=2021,
                         fuel_type="diesel" if plate != "01C333CC" else "methane", tank_capacity_l=200 if plate != "01A777AA" else 150)
