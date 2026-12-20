@@ -1,0 +1,21 @@
+# Netlify: faqat FRONTEND (statik). Backend (API, WebSocket, GPS TCP server) Netlify'da ishlamaydi.
+# Netlify'da "Base directory" = frontend (bu fayl shu papkada bo'lgani uchun avtomatik topiladi).
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# Backend alohida serverga joylangach, quyidagi qatorni o'z API manzilingizga almashtirib, izohdan chiqaring:
+# [[redirects]]
+#   from = "/api/*"
+#   to = "https://API-MANZILINGIZ/api/:splat"
+#   status = 200
+#   force = true
+
+# React Router (SPA): barcha yo'llar index.html ga
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
