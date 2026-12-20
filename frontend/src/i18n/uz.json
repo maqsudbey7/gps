@@ -499,5 +499,10 @@
   "nt.phone.invalid": "Telefon 998XXXXXXXXX ko'rinishida bo'lsin",
   "nt.phone.save": "Saqlash",
   "nt.channels.title": "Mening bildirishnoma kanallarim",
-  "dev.sos_hint": "Teltonika SOS tugmasi uchun konfiguratsiyada IO raqamini ko'rsating, masalan {\"sos_io\": 4}"
+  "dev.sos_hint": "Teltonika SOS tugmasi uchun konfiguratsiyada IO raqamini ko'rsating, masalan {\"sos_io\": 4}",
+  "live.fuel.level": "Hozirgi daraja",
+  "live.fuel.today": "Bugungi sarf / masofa",
+  "live.fuel.for": "uchun taxminan",
+  "live.fuel.estimate": "Taxmin bugungi o'rtacha sarf asosida; yo'l, yuk va tezlikka qarab o'zgaradi.",
+  "live.fuel.need_distance": "Sarf hisoblash uchun kamida 1 km yurish kerak."
 }

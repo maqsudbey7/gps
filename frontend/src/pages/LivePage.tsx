@@ -1,8 +1,12 @@
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { api } from "../api/client";
+import { useAuth } from "../auth/AuthContext";
+import type { FuelLevels } from "../lib/types";
 import LiveMap from "../components/LiveMap";
 import { t } from "../i18n";
 import Icon, { type IconName } from "../components/Icon";
-import { formatDateTime } from "../lib/format";
+import { formatDateTime, todayStr } from "../lib/format";
 import { type LiveStatus, type LiveVehicle, STATUS_COLOR, ago } from "../lib/live";
 import { useLiveFeed } from "../lib/useLiveFeed";
 import { inputCls } from "../components/ui";
@@ -14,6 +18,34 @@ function Dot({ s }: { s: LiveStatus }) {
 }
 
 const statusLabel = (s: LiveStatus) => t(`conn.${s}`);
+
+function FuelCard({ vehicleId }: { vehicleId: string }) {
+  const { can } = useAuth();
+  const day = todayStr();
+  const q = useQuery({ queryKey: ["fuel-live", vehicleId, day], enabled: can("fuel.read"), refetchInterval: 30_000,
+    queryFn: () => api<FuelLevels>(`/fuel/vehicles/${vehicleId}/levels?date_from=${day}&date_to=${day}&max_points=50`) });
+  const d = q.data;
+  if (!can("fuel.read") || !d || !d.configured) return null;
+  const last = [...d.points].reverse().find((p) => (d.calibrated ? p.liters : p.raw) != null);
+  const s = d.summary;
+  const l100 = s?.l_per_100km ?? null;
+  const cap = (l: number | null | undefined, unit = "l") => (l == null ? "—" : `${l.toFixed(1)} ${unit}`);
+  return (
+    <div className="mt-3 rounded-xl bg-brand-50 p-3" data-testid="live-fuel">
+      <div className="mb-1 flex items-center gap-2 font-semibold text-brand-900"><Icon name="fuel" size={16} />{t("fuel.title")}</div>
+      {!d.calibrated ? <p className="text-xs text-amber-800">{t("fuel.raw_mode")}</p> : (
+        <dl className="divide-y divide-brand-100">
+          <div className="flex justify-between py-1"><dt className="text-slate-600">{t("live.fuel.level")}</dt><dd className="font-semibold">{cap(last?.liters)}</dd></div>
+          <div className="flex justify-between py-1"><dt className="text-slate-600">{t("live.fuel.today")}</dt><dd className="font-semibold">{cap(s?.consumed_l)}{s ? ` / ${cap(s.distance_km, "km")}` : ""}</dd></div>
+          <div className="flex justify-between py-1"><dt className="text-slate-600">{t("fuel.kpi.l100")}</dt><dd className="font-semibold">{l100 == null ? "—" : `${l100.toFixed(1)} l`}</dd></div>
+          {l100 != null && [50, 100].map((km) => (
+            <div key={km} className="flex justify-between py-1"><dt className="text-slate-600">{km} km {t("live.fuel.for")}</dt><dd className="font-semibold">≈ {(l100 * km / 100).toFixed(1)} l</dd></div>))}
+        </dl>)}
+      {d.calibrated && l100 != null && <p className="mt-1 text-xs text-slate-500">{t("live.fuel.estimate")}</p>}
+      {d.calibrated && l100 == null && <p className="mt-1 text-xs text-slate-500">{t("live.fuel.need_distance")}</p>}
+    </div>
+  );
+}
 
 function Detail({ v, now, onClose }: { v: LiveVehicle; now: number; onClose: () => void }) {
   const row = (k: string, val: string, icon: IconName) => (
@@ -40,6 +72,7 @@ function Detail({ v, now, onClose }: { v: LiveVehicle; now: number; onClose: () 
         {row("live.detail.gps_time", v.gps_time ? formatDateTime(v.gps_time) : "—", "clock")}
         {row("live.detail.last_data", ago(v.seen_at, now), "clock")}
       </dl>
+      {v.has_device && <FuelCard vehicleId={v.vehicle_id} />}
       {v.status === "stale" && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-amber-800">{t("live.stale_hint")}</p>}
       {!v.has_device && <p className="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-slate-600">{t("live.no_device")}</p>}
     </section>
