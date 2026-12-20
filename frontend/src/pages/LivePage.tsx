@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
-import type { FuelLevels } from "../lib/types";
+import type { FuelLevels, Geofence, Page } from "../lib/types";
+import { ROAD_FACTOR, fenceCenter, haversineKm } from "../lib/geo";
 import LiveMap from "../components/LiveMap";
 import { t } from "../i18n";
 import Icon, { type IconName } from "../components/Icon";
@@ -19,8 +20,10 @@ function Dot({ s }: { s: LiveStatus }) {
 
 const statusLabel = (s: LiveStatus) => t(`conn.${s}`);
 
-function FuelCard({ vehicleId }: { vehicleId: string }) {
+function FuelCard({ vehicleId, pos }: { vehicleId: string; pos: [number, number] | null }) {
   const { can } = useAuth();
+  const [dest, setDest] = useState("");
+  const fences = useQuery({ queryKey: ["geofences", "dest"], enabled: can("fuel.read") && can("geofences.read"), queryFn: () => api<Page<Geofence>>("/geofences?page_size=100") });
   const day = todayStr();
   const q = useQuery({ queryKey: ["fuel-live", vehicleId, day], enabled: can("fuel.read"), refetchInterval: 30_000,
     queryFn: () => api<FuelLevels>(`/fuel/vehicles/${vehicleId}/levels?date_from=${day}&date_to=${day}&max_points=50`) });
@@ -41,6 +44,20 @@ function FuelCard({ vehicleId }: { vehicleId: string }) {
           {l100 != null && [50, 100].map((km) => (
             <div key={km} className="flex justify-between py-1"><dt className="text-slate-600">{km} km {t("live.fuel.for")}</dt><dd className="font-semibold">≈ {(l100 * km / 100).toFixed(1)} l</dd></div>))}
         </dl>)}
+      {d.calibrated && l100 != null && fences.data && fences.data.items.length > 0 && (() => {
+        const g = fences.data.items.find((x) => x.id === dest);
+        const c = g ? fenceCenter(g) : null;
+        const km = c && pos ? haversineKm(pos, c) * ROAD_FACTOR : null;
+        return (
+          <div className="mt-2 border-t border-brand-100 pt-2" data-testid="fuel-dest">
+            <label className="block text-xs font-medium text-slate-600">{t("live.fuel.dest")}
+              <select className={inputCls} value={dest} onChange={(e) => setDest(e.target.value)}>
+                <option value="">{t("live.fuel.dest_pick")}</option>{fences.data.items.filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select></label>
+            {km != null && <p className="mt-1 font-semibold">{km.toFixed(1)} km → ≈ {(l100 * km / 100).toFixed(1)} l</p>}
+            {g && <p className="text-xs text-slate-500">{t("live.fuel.dest_note")}</p>}
+          </div>);
+      })()}
       {d.calibrated && l100 != null && <p className="mt-1 text-xs text-slate-500">{t("live.fuel.estimate")}</p>}
       {d.calibrated && l100 == null && <p className="mt-1 text-xs text-slate-500">{t("live.fuel.need_distance")}</p>}
     </div>
@@ -72,7 +89,7 @@ function Detail({ v, now, onClose }: { v: LiveVehicle; now: number; onClose: () 
         {row("live.detail.gps_time", v.gps_time ? formatDateTime(v.gps_time) : "—", "clock")}
         {row("live.detail.last_data", ago(v.seen_at, now), "clock")}
       </dl>
-      {v.has_device && <FuelCard vehicleId={v.vehicle_id} />}
+      {v.has_device && <FuelCard vehicleId={v.vehicle_id} pos={v.lat != null && v.lon != null ? [v.lat, v.lon] : null} />}
       {v.status === "stale" && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-amber-800">{t("live.stale_hint")}</p>}
       {!v.has_device && <p className="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-slate-600">{t("live.no_device")}</p>}
     </section>

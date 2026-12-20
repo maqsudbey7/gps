@@ -504,5 +504,8 @@
   "live.fuel.today": "Bugungi sarf / masofa",
   "live.fuel.for": "uchun taxminan",
   "live.fuel.estimate": "Taxmin bugungi o'rtacha sarf asosida; yo'l, yuk va tezlikka qarab o'zgaradi.",
-  "live.fuel.need_distance": "Sarf hisoblash uchun kamida 1 km yurish kerak."
+  "live.fuel.need_distance": "Sarf hisoblash uchun kamida 1 km yurish kerak.",
+  "live.fuel.dest": "Manzilgacha sarf",
+  "live.fuel.dest_pick": "Geozonani tanlang",
+  "live.fuel.dest_note": "Masofa to'g'ri chiziq × 1.3 (taxminiy yo'l koeffitsienti); xarita marshruti hisobga olinmagan."
 }
