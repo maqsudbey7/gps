@@ -107,11 +107,12 @@ async def test_geofence_events_endpoint_with_stats(client, seed, session_factory
 
 
 # ================= qoidalar =================
-async def test_kinds_catalog_is_honest_about_unimplemented(client, seed):
+async def test_kinds_catalog_lists_params_and_notes(client, seed):
     h = await auth_header(client, "viewer_a@x.uz")
     ks = {k["kind"]: k for k in (await client.get(f"{R}/kinds", headers=h)).json()["kinds"]}
     assert ks["speed_limit"]["implemented"] is True and ks["speed_limit"]["params"]["speed_limit_kmh"]["default"] == 90
-    assert ks["sos"]["implemented"] is False and ks["device_malfunction"]["implemented"] is False and ks["sos"]["note"]
+    assert ks["sos"]["implemented"] is True and "sos_io" in ks["sos"]["note"]
+    assert ks["device_malfunction"]["implemented"] is True and ks["device_malfunction"]["params"]["no_fix_minutes"]["default"] == 15
     assert ks["geofence_enter"]["geofence_filter"] is True
 
 
@@ -123,8 +124,7 @@ async def test_rule_creation_validation_and_permissions(client, seed, session_fa
     assert r["params"] == {"speed_limit_kmh": 80, "min_duration_s": 10} and r["roles"] == ["org_admin", "manager", "dispatcher"]   # default qo'shildi
     for body, why in [
         ({"name": "a", "kind": "bogus"}, "noma'lum tur"),
-        ({"name": "a", "kind": "sos"}, "yozilmagan tur"),
-        ({"name": "a", "kind": "device_malfunction"}, "yozilmagan tur"),
+        ({"name": "a", "kind": "device_malfunction", "params": {"no_fix_minutes": 1}}, "chegaradan past"),
         ({"name": "a", "kind": "speed_limit", "params": {"speed_limit_kmh": 5}}, "chegaradan past"),
         ({"name": "a", "kind": "speed_limit", "params": {"speed_limit_kmh": True}}, "bool"),
         ({"name": "a", "kind": "speed_limit", "params": {"foo": 1}}, "noma'lum param"),
@@ -225,7 +225,7 @@ async def test_telegram_chat_id_setting_and_channels_info(client, seed, session)
     assert (await client.put(f"{N}/settings", headers=h, json={"telegram_chat_id": " -1001234567890 "})).status_code == 204
     ch = (await client.get(f"{N}/channels", headers=h)).json()
     st = {c["channel"]: c for c in ch["channels"]}
-    assert st["web"]["available"] and st["sms"]["available"] is False and ch["my_telegram_chat_id_set"] is True
+    assert st["web"]["available"] and st["sms"]["available"] is False and st["sms"]["note"] and ch["my_telegram_chat_id_set"] is True
     assert st["email"]["available"] is False and st["email"]["note"]                    # SMTP sozlanmagan: halol javob
     assert (await client.put(f"{N}/settings", headers=h, json={"telegram_chat_id": ""})).status_code == 204
     assert (await client.get(f"{N}/channels", headers=h)).json()["my_telegram_chat_id_set"] is False
@@ -245,3 +245,16 @@ async def test_events_history_filters_and_isolation(client, seed, session_factor
     assert (await client.get("/api/v1/events", headers=ha, params={"vehicle_id": str(vb)})).json()["total"] == 0
     assert (await client.get("/api/v1/events", headers=hb)).json()["total"] == 1
     assert (await client.get("/api/v1/events")).status_code == 401
+
+
+async def test_phone_setting_validation_and_partial_updates(client, seed):
+    h = await auth_header(client, "viewer_a@x.uz")
+    for bad in ("12345", "abc", "+99890123456", "+9989012345678", "+1 202 555 0100"):
+        assert (await client.put(f"{N}/settings", headers=h, json={"phone": bad})).status_code == 422, bad
+    assert (await client.put(f"{N}/settings", headers=h, json={"phone": "+998 90 123-45-67"})).status_code == 204
+    assert (await client.put(f"{N}/settings", headers=h, json={"telegram_chat_id": "123456789"})).status_code == 204   # telefon tegilmadi
+    ch = (await client.get(f"{N}/channels", headers=h)).json()
+    assert ch["my_phone_set"] is True and ch["my_telegram_chat_id_set"] is True
+    assert (await client.put(f"{N}/settings", headers=h, json={"phone": None})).status_code == 204
+    ch = (await client.get(f"{N}/channels", headers=h)).json()
+    assert ch["my_phone_set"] is False and ch["my_telegram_chat_id_set"] is True

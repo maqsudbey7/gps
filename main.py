@@ -5,7 +5,7 @@ from fastapi import FastAPI
 
 from config import settings
 from database import SessionLocal
-from routers import (analytics, auth, dashboard, devices, drivers, geofences, health, live, notifications, reports, sim_cards, trips,
+from routers import (fuel as fuel_router, analytics, auth, dashboard, devices, drivers, geofences, health, live, notifications, reports, trips,
                      users, vehicles)
 from services.live import MemoryBus, RedisBus
 
@@ -46,5 +46,5 @@ app.state.live_connections = {}
 app.state.live_ping_interval = 30
 
 for r in (health.router, auth.router, users.router, dashboard.router, vehicles.router, drivers.router,
-          devices.router, sim_cards.router, live.router, trips.router, geofences.router, notifications.router, reports.router, analytics.router):
+          devices.router, live.router, trips.router, geofences.router, notifications.router, reports.router, analytics.router, fuel_router.router):
     app.include_router(r, prefix="/api/v1")

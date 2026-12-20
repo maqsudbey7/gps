@@ -5,18 +5,12 @@ from sqlalchemy import select
 from models import AuditLog, Device, RawPacket
 from tests.conftest import auth_header
 
-DV, SM, VH = "/api/v1/devices", "/api/v1/sim-cards", "/api/v1/vehicles"
+DV, VH = "/api/v1/devices", "/api/v1/vehicles"
 IMEI1, IMEI2 = "356938035643809", "490154203237518"
 
 
 async def mkdev(client, h, imei=IMEI1, **kw):
     r = await client.post(DV, headers=h, json={"imei": imei, **kw})
-    assert r.status_code == 201, r.text
-    return r.json()
-
-
-async def mksim(client, h, phone="+998901234567", **kw):
-    r = await client.post(SM, headers=h, json={"phone": phone, **kw})
     assert r.status_code == 201, r.text
     return r.json()
 
@@ -58,23 +52,20 @@ async def test_permissions(client, seed):
         assert (await client.post(DV, headers=h, json={"imei": IMEI2})).status_code == 403
         assert (await client.post(f"{DV}/{d['id']}/detach", headers=h)).status_code == 403
         assert (await client.delete(f"{DV}/{d['id']}", headers=h)).status_code == 403
-        assert (await client.post(SM, headers=h, json={"phone": "+998900000000"})).status_code == 403
     assert (await client.get(DV)).status_code == 401
 
 
-async def test_tenant_isolation_devices_and_sims(client, seed):
+async def test_tenant_isolation_devices(client, seed):
     ha = await auth_header(client, "admin_a@x.uz")
     hb = await auth_header(client, "admin_b@x.uz")
-    d, s, v = await mkdev(client, ha), await mksim(client, ha), await mkveh(client, ha)
+    d, v = await mkdev(client, ha), await mkveh(client, ha)
     for method, url in [("get", f"{DV}/{d['id']}"), ("patch", f"{DV}/{d['id']}"), ("delete", f"{DV}/{d['id']}"),
-                        ("get", f"{DV}/{d['id']}/diagnostics"), ("get", f"{DV}/{d['id']}/history"),
-                        ("get", f"{SM}/{s['id']}"), ("delete", f"{SM}/{s['id']}")]:
+                        ("get", f"{DV}/{d['id']}/diagnostics"), ("get", f"{DV}/{d['id']}/history")]:
         r = await client.request(method, url, headers=hb, **({"json": {}} if method == "patch" else {}))
         assert r.status_code == 404, (method, url)
-    # B o'z qurilmasini A ning transportiga / SIM'iga bog'lay olmaydi
+    # B o'z qurilmasini A ning transportiga bog'lay olmaydi
     db = await mkdev(client, hb, IMEI2)
     assert (await client.post(f"{DV}/{db['id']}/attach", headers=hb, json={"vehicle_id": v["id"]})).status_code == 404
-    assert (await client.patch(f"{DV}/{db['id']}", headers=hb, json={"sim_card_id": s["id"]})).status_code == 404
 
 
 async def test_attach_detach_history_and_rules(client, seed):
@@ -93,43 +84,18 @@ async def test_attach_detach_history_and_rules(client, seed):
     assert (await client.get(f"{DV}?attached=false", headers=h)).json()["total"] == 1
 
 
-async def test_archive_detaches_and_frees_sim_but_keeps_imei_reserved(client, seed):
+async def test_archive_detaches_but_keeps_imei_reserved(client, seed):
     h = await auth_header(client, "admin_a@x.uz")
-    s = await mksim(client, h)
-    d = await mkdev(client, h, sim_card_id=s["id"])
+    d = await mkdev(client, h)
     v = await mkveh(client, h)
     await client.post(f"{DV}/{d['id']}/attach", headers=h, json={"vehicle_id": v["id"]})
     assert (await client.delete(f"{DV}/{d['id']}", headers=h)).status_code == 204
     assert (await client.get(f"{VH}/{v['id']}", headers=h)).status_code == 200
     assert (await client.delete(f"{VH}/{v['id']}", headers=h)).status_code == 204  # endi qurilma yo'q, arxivlash mumkin
-    assert (await client.get(f"{SM}/{s['id']}", headers=h)).json()["device_id"] is None
     assert (await client.post(DV, headers=h, json={"imei": IMEI1})).status_code == 409  # IMEI band
     assert (await client.get(DV, headers=h, params={"archived": True})).json()["total"] == 1
     assert (await client.patch(f"{DV}/{d['id']}", headers=h, json={"model": "x"})).status_code == 409
     assert (await client.post(f"{DV}/{d['id']}/restore", headers=h)).json()["archived_at"] is None
-
-
-async def test_sim_rules(client, seed):
-    h = await auth_header(client, "admin_a@x.uz")
-    s = await mksim(client, h, "998 90 123 45 67", iccid="8998 6012 3456 7890 123")
-    assert s["phone"] == "+998901234567" and s["iccid"] == "8998601234567890123"
-    assert (await client.post(SM, headers=h, json={"phone": "+998901234567"})).status_code == 409
-    assert (await client.post(SM, headers=h, json={"phone": "+998907777777", "iccid": "8998601234567890123"})).status_code == 409
-    assert (await client.post(SM, headers=h, json={"phone": "abc"})).status_code == 422
-    assert (await client.post(SM, headers=h, json={"phone": "+998907777777", "iccid": "12"})).status_code == 422
-    bad = {"phone": "+998907777777", "activated_on": "2026-05-01", "expires_on": "2026-01-01"}
-    assert (await client.post(SM, headers=h, json=bad)).status_code == 422
-    assert (await client.patch(f"{SM}/{s['id']}", headers=h, json={"activated_on": "2026-05-01", "expires_on": "2026-01-01"})).status_code == 422
-    d1, d2 = await mkdev(client, h, IMEI1, sim_card_id=s["id"]), await mkdev(client, h, IMEI2)
-    # bitta SIM ikkita qurilmada bo'lmaydi
-    assert (await client.patch(f"{DV}/{d2['id']}", headers=h, json={"sim_card_id": s["id"]})).status_code == 409
-    assert (await client.post(DV, headers=h, json={"imei": "111111111111119", "sim_card_id": s["id"]})).status_code == 409
-    assert (await client.delete(f"{SM}/{s['id']}", headers=h)).status_code == 409  # qurilmada
-    assert (await client.get(SM, headers=h, params={"free": True})).json()["total"] == 0
-    assert (await client.get(f"{SM}/{s['id']}", headers=h)).json()["device_imei"] == IMEI1
-    await client.patch(f"{DV}/{d1['id']}", headers=h, json={"sim_card_id": None})
-    assert (await client.delete(f"{SM}/{s['id']}", headers=h)).status_code == 204
-    assert (await client.post(f"{SM}/{s['id']}/restore", headers=h)).json()["archived_at"] is None
 
 
 async def test_connection_status_and_filter(client, seed, session_factory):

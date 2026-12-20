@@ -49,8 +49,11 @@ async def read_all(user: User = Depends(require_permission("notifications.read")
 @router.put("/notifications/settings", status_code=204)
 async def my_channel_settings(body: TelegramIn, user: User = Depends(require_permission("notifications.read")),
                               session: AsyncSession = Depends(get_session)):
-    """Foydalanuvchi o'zining Telegram chat ID sini kiritadi (bot bilan /start qilgandan keyin)."""
-    user.telegram_chat_id = body.telegram_chat_id
+    """Foydalanuvchi o'z kanal ma'lumotlarini kiritadi: Telegram chat ID (bot bilan /start qilgandan keyin) va SMS uchun telefon."""
+    if "telegram_chat_id" in body.model_fields_set:
+        user.telegram_chat_id = body.telegram_chat_id
+    if "phone" in body.model_fields_set:
+        user.phone = body.phone
     await session.commit()
 
 
@@ -61,8 +64,8 @@ async def channels(user: User = Depends(require_permission("notifications.read")
         {"channel": "web", "available": True, "note": None},
         {"channel": "email", "available": "email" in t, "note": None if "email" in t else "SMTP sozlanmagan"},
         {"channel": "telegram", "available": "telegram" in t, "note": None if "telegram" in t else "Telegram bot tokeni sozlanmagan"},
-        {"channel": "sms", "available": False, "note": "SMS provayder tanlanmagan/ulanmagan"},
-    ], "my_telegram_chat_id_set": bool(user.telegram_chat_id)}
+        {"channel": "sms", "available": "sms" in t, "note": None if "sms" in t else "SMS provayder (Eskiz) sozlanmagan"},
+    ], "my_telegram_chat_id_set": bool(user.telegram_chat_id), "my_phone_set": bool(user.phone)}
 
 
 @router.post("/notifications/{notification_id}/read", status_code=204)

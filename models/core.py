@@ -70,21 +70,8 @@ class User(Base, TimestampMixin):
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     mfa_secret: Mapped[str | None] = mapped_column(String(64))  # TODO: shifrlash (PHASE 13)
     telegram_chat_id: Mapped[str | None] = mapped_column(String(32))
+    phone: Mapped[str | None] = mapped_column(String(20))   # SMS bildirishnomalari uchun (998XXXXXXXXX)
 
-
-class SimCard(Base, TimestampMixin):
-    __tablename__ = "sim_cards"
-    id: Mapped[uuid.UUID] = _id()
-    organization_id: Mapped[uuid.UUID] = _org()
-    phone: Mapped[str] = mapped_column(String(20), unique=True)
-    iccid: Mapped[str | None] = mapped_column(String(25), unique=True)
-    operator: Mapped[str | None] = mapped_column(String(50))
-    tariff: Mapped[str | None] = mapped_column(String(100))
-    status: Mapped[str] = mapped_column(String(20), default="active")
-    activated_on: Mapped[date | None] = mapped_column(Date)
-    expires_on: Mapped[date | None] = mapped_column(Date)
-    note: Mapped[str | None] = mapped_column(Text)
-    archived_at: Mapped[datetime | None] = mapped_column(TS)
 
 
 class Vehicle(Base, TimestampMixin):
@@ -116,6 +103,7 @@ class Driver(Base, TimestampMixin):
     license_expires_on: Mapped[date | None] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(20), default="active")
     note: Mapped[str | None] = mapped_column(Text)
+    shift: Mapped[dict | None] = mapped_column(JSONType)   # ish smenasi: {"days": [0..6], "from": "HH:MM", "to": "HH:MM"} (Asia/Tashkent)
     archived_at: Mapped[datetime | None] = mapped_column(TS)
 
 
@@ -130,7 +118,6 @@ class Device(Base, TimestampMixin):
     firmware: Mapped[str | None] = mapped_column(String(50))
     config: Mapped[dict] = mapped_column(JSONType, default=dict)
     vehicle_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("vehicles.id"), unique=True)
-    sim_card_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sim_cards.id"), unique=True)
     status: Mapped[str] = mapped_column(String(20), default="active")
     last_seen_at: Mapped[datetime | None] = mapped_column(TS)
     last_lat: Mapped[float | None] = mapped_column(Float)

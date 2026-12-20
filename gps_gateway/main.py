@@ -10,14 +10,17 @@ from database import SessionLocal
 from gps_gateway.ingest import IngestService
 from services.events import EventEngine
 from gps_gateway.protocols.concox import ConcoxAdapter
+from gps_gateway.protocols.queclink import QueclinkAdapter
+from gps_gateway.protocols.sinotrack import SinotrackAdapter
 from gps_gateway.protocols.teltonika import TeltonikaAdapter
 from gps_gateway.server import AbuseGuard, GatewayServer
 
 log = logging.getLogger("gateway")
 
-ADAPTERS = {"teltonika": (TeltonikaAdapter, "teltonika_port"), "concox": (ConcoxAdapter, "concox_port")}
+ADAPTERS = {"teltonika": (TeltonikaAdapter, "teltonika_port"), "concox": (ConcoxAdapter, "concox_port"),
+            "queclink": (QueclinkAdapter, "queclink_port"), "sinotrack": (SinotrackAdapter, "sinotrack_port")}
 # Hujjat yo'qligi sababli YOZILMAGAN adapterlar:
-NOT_IMPLEMENTED = ["queclink", "sinotrack"]
+NOT_IMPLEMENTED: list[str] = []   # UDP va Teltonika Codec 16 ham yozilmagan
 
 
 class RedisPublisher:

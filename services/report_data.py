@@ -14,10 +14,11 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import settings
-from models import (Device, Driver, DriverAssignment, Event, Geofence, GeofenceEvent, GpsPoint, RawPacket, SimCard, Stop, Trip,
+from models import (Device, Driver, DriverAssignment, Event, Geofence, GeofenceEvent, GpsPoint, RawPacket, Stop, Trip,
                     Vehicle)
 from services import trips as tsvc
 from services.device_status import classify
+from services.geofence_engine import in_schedule
 
 # ustun turlari: text | int | km | dur (soniya -> soat) | kmh | dt | date | pct
 @dataclass
@@ -61,8 +62,8 @@ KINDS: dict[str, dict] = {
               "note": "Faqat «Tezlik chegarasidan oshish» qoidasi yoqilgan davr uchun hodisa mavjud"},
     "geofence": {"label": "Geozona hisoboti", "implemented": True, "needs": ["period"], "optional": ["vehicle_id"]},
     "devices": {"label": "GPS qurilmalar hisoboti", "implemented": True, "needs": []},
-    "fuel": {"label": "Yoqilg'i hisoboti", "implemented": False,
-             "note": "Yoqilg'i datchigi ma'lumoti va kalibrovka jadvali kerak; kalibrovkasiz litr ko'rsatilmaydi. Yozilmagan"},
+    "fuel": {"label": "Yoqilg'i hisoboti", "implemented": True, "needs": ["period"], "optional": ["vehicle_id"],
+             "note": "Faqat datchigi sozlangan va kalibrovka jadvali kiritilgan transportlar uchun; kalibrovkasiz litr ko'rsatilmaydi"},
 }
 MAX_DAYS = 92
 
@@ -190,7 +191,10 @@ def driver_stats(c: Collected) -> list[dict]:
         ts = groups.get(did, [])
         dist, moving = sum(t.distance_km for t in ts), sum(t.moving_s for t in ts)
         speeds = [t.max_speed_kmh for t in ts if t.max_speed_kmh is not None]
+        shift = c.drivers[did].shift if did in c.drivers else None
+        out_km = sum(t.distance_km for t in ts if shift and not in_schedule(shift, tsvc.utc(t.started_at).astimezone(tsvc.TASHKENT).replace(tzinfo=None)))
         out.append({"driver_id": did, "name": c.driver_name(did) if did else "Haydovchi biriktirilmagan", "distance_km": dist, "trips": len(ts),
+                    "has_shift": bool(shift), "outside_shift_km": out_km if shift else None, "in_shift_km": (dist - out_km) if shift else None,
                     "moving_s": moving, "max_speed": max(speeds) if speeds else None, "avg_speed": (dist / (moving / 3600)) if moving else None,
                     "speeding": sp.get(did, 0), "vehicles": len({t.vehicle_id for t in ts}), "active_days": len({t.day for t in ts})})
     return out
@@ -217,7 +221,7 @@ async def build(session: AsyncSession, org_id: uuid.UUID, org_name: str, kind: s
         return await _devices(session, org_id, org_name)
     c = await collect(session, org_id, d1, d2, vid)
     fn = {"daily": _summary, "weekly": _summary, "monthly": _summary, "vehicle": _vehicle, "driver": _driver, "route": _route,
-          "distance": _distance, "stops": _stops, "speed": _speed, "geofence": _geofence}[kind]
+          "distance": _distance, "stops": _stops, "speed": _speed, "geofence": _geofence, "fuel": _fuel}[kind]
     if kind == "vehicle" and not vid:
         raise ValueError("Transport tanlanmagan")
     return await fn(session, c, org_name, kind, p)
@@ -347,10 +351,14 @@ async def _driver(session, c: Collected, org: str, kind: str, p: dict) -> Report
             raise ValueError("Haydovchi topilmadi")
     cols = [Col("name", "Haydovchi"), Col("dist", "Masofa (km)", "km"), Col("trips", "Safarlar", "int"), Col("moving", "Harakat vaqti (soat)", "dur"),
             Col("veh", "Transportlar", "int"), Col("days", "Faol kunlar", "int"), Col("max", "Maks. tezlik (km/soat)", "kmh"),
-            Col("avg", "O'rt. tezlik (km/soat)", "kmh"), Col("speeding", "Tezlik oshishlari", "int")]
-    rows = [[s["name"], s["distance_km"], s["trips"], s["moving_s"], s["vehicles"], s["active_days"], s["max_speed"], s["avg_speed"], s["speeding"]] for s in stats]
-    notes = ["Safar haydovchiga boshlanish vaqtidagi biriktirish bo'yicha tegishli (transport–haydovchi tarixi).", SPEED_NOTE]
-    tot = ["JAMI", sum(r[1] for r in rows), sum(r[2] for r in rows), sum(r[3] for r in rows), None, None, None, None, sum(r[8] for r in rows)] if rows else None
+            Col("avg", "O'rt. tezlik (km/soat)", "kmh"), Col("speeding", "Tezlik oshishlari", "int"),
+            Col("in_shift", "Smena ichida (km)", "km"), Col("out_shift", "Smenadan tashqari (km)", "km")]
+    rows = [[s["name"], s["distance_km"], s["trips"], s["moving_s"], s["vehicles"], s["active_days"], s["max_speed"], s["avg_speed"], s["speeding"],
+             s["in_shift_km"], s["outside_shift_km"]] for s in stats]
+    notes = ["Safar haydovchiga boshlanish vaqtidagi biriktirish bo'yicha tegishli (transport–haydovchi tarixi).",
+             "Smena ustunlari faqat ish smenasi belgilangan haydovchilar uchun; safar smenaga boshlanish vaqti bo'yicha kiritiladi.", SPEED_NOTE]
+    tot = ["JAMI", sum(r[1] for r in rows), sum(r[2] for r in rows), sum(r[3] for r in rows), None, None, None, None, sum(r[8] for r in rows),
+           sum(r[9] or 0 for r in rows), sum(r[10] or 0 for r in rows)] if rows else None
     return ReportData("Haydovchilar hisoboti", _sub(org, c.d1, c.d2), [Table("Haydovchilar bo'yicha", cols, rows, tot)], notes + _empty_note(c))
 
 
@@ -395,11 +403,33 @@ async def _geofence(session, c: Collected, org: str, kind: str, p: dict) -> Repo
     return ReportData("Geozona hisoboti", _sub(org, c.d1, c.d2), [t1, t2], notes)
 
 
+async def _fuel(session, c: Collected, org: str, kind: str, p: dict) -> ReportData:
+    from routers.fuel import fleet_summary
+    fs = await fleet_summary(session, c.org_id, c.d1, c.d2, uuid.UUID(p["vehicle_id"]) if p.get("vehicle_id") else None)
+    cols = [Col("plate", "Transport"), Col("start", "Davr boshida (l)", "l"), Col("end", "Davr oxirida (l)", "l"), Col("ref", "Quyilgan (l)", "l"),
+            Col("refn", "Quyishlar", "int"), Col("dr", "Kamaygan (l)", "l"), Col("drn", "Kamayishlar", "int"), Col("cons", "Sarf (l)", "l"),
+            Col("dist", "Masofa (km)", "km"), Col("l100", "Sarf (l/100 km)", "l")]
+    rows = [[r["plate_number"], r["start_l"], r["end_l"], r["refueled_l"], r["refuels"], r["drained_l"], r["drains"], r["consumed_l"], r["distance_km"],
+             r["l_per_100km"]] for r in fs["vehicles"]]
+    t = fs["totals"]
+    tot = ["JAMI", None, None, t["refueled_l"], sum(r[4] for r in rows), t["drained_l"], sum(r[6] for r in rows), t["consumed_l"], t["distance_km"], t["l_per_100km"]] if rows else None
+    ev = Table("Quyish va kamayish hodisalari", [Col("plate", "Transport"), Col("kind", "Hodisa"), Col("at", "Boshlanish", "dt"), Col("end", "Tugash", "dt"),
+                                                  Col("l", "Litr", "l"), Col("b", "Oldin (l)", "l"), Col("a", "Keyin (l)", "l")],
+               [[e["plate_number"], "quyildi" if e["kind"] == "refuel" else "kamaydi", datetime.fromisoformat(e["start"]), datetime.fromisoformat(e["end"]),
+                 e["liters"], e["before"], e["after"]] for e in fs["events"]])
+    notes = [fs["note"], "Sarf = (davr boshidagi − oxiridagi daraja) + quyilgan − kamaygan (oqish/o'g'irlik hodisalari dvigatel sarfiga kirmaydi). "
+             "Quyish/kamayish faqat transport turgan paytda baholanadi."]
+    if fs["uncalibrated"]:
+        notes.append("Kalibrovkasi yo'q (hisobga olinmadi): " + ", ".join(fs["uncalibrated"]))
+    if not rows and not fs["uncalibrated"]:
+        notes.append("Yoqilg'i datchigi sozlangan transport yo'q (Yoqilg'i bo'limida manba va kalibrovka kiriting).")
+    return ReportData("Yoqilg'i hisoboti", _sub(org, c.d1, c.d2), [Table("Transportlar bo'yicha", cols, rows, tot), ev], notes)
+
+
 async def _devices(session: AsyncSession, org_id: uuid.UUID, org: str) -> ReportData:
     now = datetime.now(timezone.utc)
     devs = list((await session.execute(select(Device).where(Device.organization_id == org_id, Device.archived_at.is_(None)).order_by(Device.imei))).scalars())
     plates = {v.id: v.plate_number for v in (await session.execute(select(Vehicle).where(Vehicle.organization_id == org_id))).scalars()}
-    sims = {s.id: s.phone for s in (await session.execute(select(SimCard).where(SimCard.organization_id == org_id))).scalars()}
     since = now - timedelta(hours=24)
     pk: dict[str, dict[str, int]] = defaultdict(dict)
     for imei, res, n in (await session.execute(select(RawPacket.imei, RawPacket.result, func.count()).where(RawPacket.received_at >= since)
@@ -411,9 +441,9 @@ async def _devices(session: AsyncSession, org_id: uuid.UUID, org: str) -> Report
         st = classify(d.last_seen_at, now, settings.online_max_minutes, settings.stale_max_minutes)
         ok = pk.get(d.imei, {}).get("ok", 0)
         bad = sum(v for k, v in pk.get(d.imei, {}).items() if k != "ok")
-        rows.append([d.imei, d.manufacturer or "", d.model or "", d.protocol or "", plates.get(d.vehicle_id, "biriktirilmagan"), sims.get(d.sim_card_id, ""),
+        rows.append([d.imei, d.manufacturer or "", d.model or "", d.protocol or "", plates.get(d.vehicle_id, "biriktirilmagan"),
                      label[st], d.last_seen_at, f"{d.last_lat:.5f}, {d.last_lon:.5f}" if d.last_lat is not None else "", ok, bad])
-    cols = [Col("imei", "IMEI"), Col("man", "Ishlab chiqaruvchi"), Col("model", "Model"), Col("proto", "Protokol"), Col("veh", "Transport"), Col("sim", "SIM"),
+    cols = [Col("imei", "IMEI"), Col("man", "Ishlab chiqaruvchi"), Col("model", "Model"), Col("proto", "Protokol"), Col("veh", "Transport"),
             Col("st", "Aloqa holati"), Col("seen", "Oxirgi aloqa", "dt"), Col("loc", "Oxirgi koordinata"), Col("ok", "Paketlar 24 s (yaxshi)", "int"),
             Col("bad", "Paketlar 24 s (xato)", "int")]
     cnt = defaultdict(int)

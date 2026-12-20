@@ -21,7 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import settings
-from gps_gateway.protocols.base import Position
+from gps_gateway.protocols.base import ALARM_CODES, Position
 from models import Device, GpsPoint, RawPacket
 
 log = logging.getLogger(__name__)
@@ -107,12 +107,22 @@ class IngestService:
             log.exception("raw packet log yozilmadi")
 
     # --- heartbeat ---
-    async def touch(self, dev: DeviceInfo) -> None:
+    async def touch(self, dev: DeviceInfo, ignition: bool | None = None, alarm: str | None = None) -> None:
+        """Heartbeat/holat paketi: aloqa vaqti, (bo'lsa) kalit holati va signal."""
+        veh_id = None
         async with self.sf() as s:
             d = await s.get(Device, dev.id)
             if d:
                 d.last_seen_at = self.clock()
+                if ignition is not None:
+                    d.last_ignition = ignition
+                veh_id = d.vehicle_id
                 await s.commit()
+        if self.events and veh_id and (ignition is not None or alarm):
+            try:
+                await self.events.process_status(dev.org_id, veh_id, dev.id, ignition, alarm)
+            except Exception:
+                log.exception("holat hodisalari xatosi")
 
     # --- asosiy yo'l ---
     async def handle_positions(self, dev: DeviceInfo, positions: list[Position]) -> tuple[int, str]:
@@ -202,10 +212,15 @@ class IngestService:
             except Exception:  # publish xatosi qabulni buzmasin
                 log.exception("publish xatosi")
 
-        if self.events and veh_id and stored:
-            fresh = [p for p in stored if not _is_late(p, rows_to_add)]
+        if self.events and veh_id:
             try:
-                await self.events.process_points(dev.org_id, veh_id, dev.id, fresh)
+                if stored:
+                    fresh = [p for p in stored if not _is_late(p, rows_to_add)]
+                    await self.events.process_points(dev.org_id, veh_id, dev.id, fresh)
+                # Signal (SOS, quvvat uzilishi) koordinatasiz bo'lsa ham qayta ishlanadi: saqlanmagan nuqtalar ham hisobga olinadi
+                alarms = [p for p in positions if p.event_code in ALARM_CODES]
+                if alarms:
+                    await self.events.process_alarms(dev.org_id, veh_id, dev.id, alarms)
             except Exception:  # hodisa xatosi qabulni buzmasin
                 log.exception("hodisa mexanizmi xatosi")
 

@@ -23,7 +23,7 @@ class Position:
     ignition: bool | None = None
     battery: float | None = None       # volt
     sensors: dict = field(default_factory=dict)
-    event_code: str | None = None
+    event_code: str | None = None      # signal kodlari (ALARM_CODES) yoki qurilma hodisasi; signal koordinatasiz ham qayta ishlanadi
     has_fix: bool = True               # GPS qurilma koordinata topganmi
 
 
@@ -39,12 +39,16 @@ class Positions:
     positions: list[Position]
     raw: bytes
     token: int = 0                      # javob uchun: Teltonika'da yozuvlar soni, Concox'da serial raqam
+    reply: bytes = b""                  # adapter belgilagan aniq javob (bo'lsa positions_response o'rniga yuboriladi)
 
 
 @dataclass
 class Heartbeat:
     raw: bytes
     reply: bytes = b""
+    ignition: bool | None = None        # holat paketidan (agar qurilma yuborsa)
+    alarm: str | None = None            # "sos" | "power_cut" | ...
+    battery_level: int | None = None
 
 
 @dataclass
@@ -54,6 +58,9 @@ class Invalid:
     reply: bytes = b""                  # qurilmaga yuboriladigan javob (masalan Teltonika'da "0 ta qabul qilindi")
     fatal: bool = False                 # True bo'lsa ulanish yopiladi
 
+
+# Qurilma signal kodlari (hodisa mexanizmi shularni taniydi)
+ALARM_CODES = {"sos", "power_cut"}
 
 Action = Login | Positions | Heartbeat | Invalid
 

@@ -4,6 +4,7 @@ from datetime import date, datetime
 from typing import Literal
 
 from schemas.common import UtcDt
+from schemas.events import Schedule
 from pydantic import BaseModel, Field, field_validator
 
 VIN_RE = re.compile(r"^[A-HJ-NPR-Z0-9]{17}$")
@@ -123,6 +124,7 @@ class DriverBase(BaseModel):
     license_expires_on: date | None = None
     status: Literal["active", "on_leave", "inactive"] = "active"
     note: str | None = Field(None, max_length=2000)
+    shift: Schedule | None = None    # ish smenasi (kunlar va vaqt oralig'i, Asia/Tashkent)
 
     @field_validator("phone")
     @classmethod
@@ -147,6 +149,7 @@ class DriverUpdate(BaseModel):
     license_expires_on: date | None = None
     status: Literal["active", "on_leave", "inactive"] | None = None
     note: str | None = None
+    shift: Schedule | None = None
 
     _phone = field_validator("phone")(DriverBase._phone.__func__)
 
@@ -161,6 +164,7 @@ class DriverOut(BaseModel):
     license_expires_on: date | None
     status: str
     note: str | None
+    shift: dict | None = None
     archived_at: UtcDt | None
     vehicle_id: uuid.UUID | None = None
     vehicle_plate: str | None = None

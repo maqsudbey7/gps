@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from config import settings
 from database import get_session
 from dependencies import client_ip, require_permission
-from models import Device, DeviceAssignment, RawPacket, SimCard, User, Vehicle
+from models import Device, DeviceAssignment, RawPacket, User, Vehicle
 from schemas.devices import AttachIn, DeviceAssignmentOut, DeviceCreate, DeviceOut, DeviceUpdate
 from schemas.fleet import Page
 from services import audit, fleet
@@ -24,21 +24,17 @@ def _u(dt):
 
 def _snap(d: Device) -> dict:
     return {"imei": d.imei, "model": d.model, "manufacturer": d.manufacturer, "protocol": d.protocol,
-            "firmware": d.firmware, "status": d.status, "sim_card_id": str(d.sim_card_id) if d.sim_card_id else None,
-            "vehicle_id": str(d.vehicle_id) if d.vehicle_id else None}
+            "firmware": d.firmware, "status": d.status, "vehicle_id": str(d.vehicle_id) if d.vehicle_id else None}
 
 
 async def _enrich(session: AsyncSession, devices: list[Device]) -> list[DeviceOut]:
     vids = {d.vehicle_id for d in devices if d.vehicle_id}
-    sids = {d.sim_card_id for d in devices if d.sim_card_id}
     plates = {v.id: v.plate_number for v in (await session.execute(select(Vehicle).where(Vehicle.id.in_(vids)))).scalars()} if vids else {}
-    phones = {s.id: s.phone for s in (await session.execute(select(SimCard).where(SimCard.id.in_(sids)))).scalars()} if sids else {}
     out = []
     for d in devices:
         o = DeviceOut.model_validate(d)
         o.connection_status = classify(d.last_seen_at, None, settings.online_max_minutes, settings.stale_max_minutes)
         o.vehicle_plate = plates.get(d.vehicle_id)
-        o.sim_phone = phones.get(d.sim_card_id)
         out.append(o)
     return out
 
@@ -49,18 +45,6 @@ async def _get(session: AsyncSession, org: uuid.UUID, did: uuid.UUID) -> Device:
         raise HTTPException(404, "Qurilma topilmadi")
     return d
 
-
-async def _check_sim(session: AsyncSession, org: uuid.UUID, sim_id: uuid.UUID | None, device_id: uuid.UUID | None) -> None:
-    if sim_id is None:
-        return
-    sim = await session.get(SimCard, sim_id)
-    if not sim or sim.organization_id != org:
-        raise HTTPException(404, "SIM-karta topilmadi")
-    if sim.archived_at:
-        raise HTTPException(409, "Arxivdagi SIM-kartani biriktirib bo'lmaydi")
-    used = (await session.execute(select(Device.id).where(Device.sim_card_id == sim_id, Device.id != (device_id or uuid.uuid4())))).first()
-    if used:
-        raise HTTPException(409, "Bu SIM-karta boshqa qurilmaga biriktirilgan")
 
 
 @router.get("", response_model=Page)
@@ -92,7 +76,6 @@ async def list_devices(q: str | None = None, connection: str | None = Query(None
 async def create_device(body: DeviceCreate, request: Request, user: User = Depends(require_permission("devices.write")),
                         session: AsyncSession = Depends(get_session)):
     org = fleet.org_of(user)
-    await _check_sim(session, org, body.sim_card_id, None)
     d = Device(organization_id=org, **body.model_dump())
     session.add(d)
     await fleet.flush_unique(session, IMEI_TAKEN)
@@ -117,14 +100,12 @@ async def update_device(device_id: uuid.UUID, body: DeviceUpdate, request: Reque
     if d.archived_at:
         raise HTTPException(409, "Arxivdagi qurilmani tahrirlab bo'lmaydi. Avval tiklang")
     data = body.model_dump(exclude_unset=True)
-    if "sim_card_id" in data:
-        await _check_sim(session, org, data["sim_card_id"], d.id)
     before = _snap(d)
     for k, v in data.items():
         setattr(d, k, v)
     audit.record(session, action="device.update", actor_id=user.id, org_id=org, ip=client_ip(request),
                  entity="device", entity_id=str(d.id), before=before, after=_snap(d))
-    await fleet.commit_unique(session, "Bu SIM-karta boshqa qurilmaga biriktirilgan")
+    await fleet.commit_unique(session, "Ma'lumot takrorlanmoqda")
     return (await _enrich(session, [d]))[0]
 
 
@@ -178,7 +159,6 @@ async def archive_device(device_id: uuid.UUID, request: Request, user: User = De
     d = await _get(session, org, device_id)
     d.archived_at = datetime.now(timezone.utc)
     d.vehicle_id = None
-    d.sim_card_id = None
     await _close_assignment(session, d.id, d.archived_at)
     audit.record(session, action="device.archive", actor_id=user.id, org_id=org, ip=client_ip(request),
                  entity="device", entity_id=str(d.id))

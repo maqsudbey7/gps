@@ -14,12 +14,12 @@ const NAV = [
   { to: "/trips", label: "nav.trips", end: false, perm: "trips.read" },
   { to: "/geofences", label: "nav.geofences", end: false, perm: "geofences.read" },
   { to: "/analytics", label: "nav.analytics", end: false, perm: "analytics.read" },
+  { to: "/fuel", label: "nav.fuel", end: false, perm: "fuel.read" },
   { to: "/reports", label: "nav.reports", end: false, perm: "reports.read" },
   { to: "/notifications", label: "nav.notifications", end: false, perm: "notifications.read", bell: true },
   { to: "/vehicles", label: "nav.vehicles", end: false, perm: "vehicles.read" },
   { to: "/drivers", label: "nav.drivers", end: false, perm: "drivers.read" },
   { to: "/devices", label: "nav.devices", end: false, perm: "devices.read" },
-  { to: "/sim-cards", label: "nav.sims", end: false, perm: "sim_cards.read" },
 ];
 
 export default function Layout() {

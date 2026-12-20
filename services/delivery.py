@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import smtplib
 import ssl
 from datetime import datetime, timedelta, timezone
@@ -66,6 +67,47 @@ class TelegramTransport:
             raise RuntimeError(f"HTTP {r.status_code}")
 
 
+class EskizTransport:
+    """Eskiz.uz SMS API: POST /api/auth/login (email, password) -> token; POST /api/message/sms/send (Bearer token).
+    Token muddati tugasa (401) bir marta qayta kiriladi. Parol/token hech qachon log yoki xato matniga yozilmaydi."""
+    BASE = "https://notify.eskiz.uz/api"
+
+    def __init__(self, email: str, password: str, sender: str = "4546", client: httpx.AsyncClient | None = None) -> None:
+        self.email, self.password, self.sender, self.client = email, password, sender, client
+        self._token: str | None = None
+
+    async def _post(self, path: str, data: dict, headers: dict | None = None) -> httpx.Response:
+        if self.client is not None:
+            return await self.client.post(f"{self.BASE}{path}", data=data, headers=headers)
+        async with httpx.AsyncClient(timeout=10) as c:
+            return await c.post(f"{self.BASE}{path}", data=data, headers=headers)
+
+    async def _login(self) -> str:
+        r = await self._post("/auth/login", {"email": self.email, "password": self.password})
+        if r.status_code != 200:
+            raise RuntimeError(f"Eskiz kirish HTTP {r.status_code}")
+        tok = (r.json().get("data") or {}).get("token")
+        if not tok:
+            raise RuntimeError("Eskiz token olinmadi")
+        self._token = tok
+        return tok
+
+    async def send(self, user: User, subject: str, body: str) -> None:
+        phone = re.sub(r"\D", "", user.phone or "")
+        if not re.fullmatch(r"998\d{9}", phone):
+            raise ValueError("telefon raqami 998XXXXXXXXX ko'rinishida emas")
+        text = f"{subject}\n{body}"[:480]
+        for attempt in (1, 2):
+            tok = self._token or await self._login()
+            r = await self._post("/message/sms/send", {"mobile_phone": phone, "message": text, "from": self.sender}, {"Authorization": f"Bearer {tok}"})
+            if r.status_code == 401 and attempt == 1:
+                self._token = None     # muddati tugagan: qayta kiramiz
+                continue
+            if r.status_code != 200:
+                raise RuntimeError(f"Eskiz HTTP {r.status_code}")
+            return
+
+
 def build_transports() -> dict[str, Transport]:
     t: dict[str, Transport] = {}
     if settings.smtp_host and settings.smtp_from:
@@ -73,6 +115,8 @@ def build_transports() -> dict[str, Transport]:
                                    settings.smtp_password or None, settings.smtp_from, settings.smtp_starttls)
     if settings.telegram_bot_token:
         t["telegram"] = TelegramTransport(settings.telegram_bot_token)
+    if settings.eskiz_email and settings.eskiz_password:
+        t["sms"] = EskizTransport(settings.eskiz_email, settings.eskiz_password, settings.eskiz_from)
     return t
 
 
@@ -80,10 +124,11 @@ def initial_delivery(channel: str, user: User, transports: dict[str, Transport])
     """Yangi bildirishnoma uchun kanal bo'yicha boshlang'ich holat: (status, izoh)."""
     if channel == "web":
         return "sent", None
-    if channel == "sms":
-        return "skipped", "SMS provayder ulanmagan"
     if channel not in transports:
-        return "skipped", {"email": "SMTP sozlanmagan", "telegram": "Telegram bot tokeni sozlanmagan"}.get(channel, "Kanal sozlanmagan")
+        return "skipped", {"email": "SMTP sozlanmagan", "telegram": "Telegram bot tokeni sozlanmagan",
+                           "sms": "SMS provayder (Eskiz) sozlanmagan"}.get(channel, "Kanal sozlanmagan")
+    if channel == "sms" and not user.phone:
+        return "skipped", "Foydalanuvchida telefon raqami yo'q"
     if channel == "telegram" and not user.telegram_chat_id:
         return "skipped", "Foydalanuvchida Telegram chat ID yo'q"
     if channel == "email" and not user.email:

@@ -15,8 +15,10 @@ router = APIRouter(prefix="/drivers", tags=["drivers"])
 
 
 def _snap(d: Driver) -> dict:
-    return {c: str(getattr(d, c)) if getattr(d, c) is not None else None
+    snap = {c: str(getattr(d, c)) if getattr(d, c) is not None else None
             for c in ("first_name", "last_name", "phone", "license_number", "license_expires_on", "status", "note")}
+    snap["shift"] = d.shift
+    return snap
 
 
 async def _with_vehicle(session: AsyncSession, org: uuid.UUID, drivers: list[Driver]) -> list[DriverOut]:
@@ -55,7 +57,7 @@ async def list_drivers(q: str | None = None, status: str | None = None, archived
 async def create_driver(body: DriverCreate, request: Request, user: User = Depends(require_permission("drivers.write")),
                         session: AsyncSession = Depends(get_session)):
     org = fleet.org_of(user)
-    d = Driver(organization_id=org, **body.model_dump())
+    d = Driver(organization_id=org, shift=body.shift.dump() if body.shift else None, **body.model_dump(exclude={"shift"}))
     session.add(d)
     await session.flush()
     audit.record(session, action="driver.create", actor_id=user.id, org_id=org, ip=client_ip(request),
@@ -80,8 +82,10 @@ async def update_driver(driver_id: uuid.UUID, body: DriverUpdate, request: Reque
     if d.archived_at:
         raise HTTPException(409, "Arxivdagi haydovchini tahrirlab bo'lmaydi. Avval tiklang")
     before = _snap(d)
-    for k, v in body.model_dump(exclude_unset=True).items():
+    for k, v in body.model_dump(exclude_unset=True, exclude={"shift"}).items():
         setattr(d, k, v)
+    if "shift" in body.model_fields_set:
+        d.shift = body.shift.dump() if body.shift else None
     audit.record(session, action="driver.update", actor_id=user.id, org_id=org, ip=client_ip(request),
                  entity="driver", entity_id=str(d.id), before=before, after=_snap(d))
     await session.commit()

@@ -6,21 +6,16 @@ export interface Vehicle {
 }
 export interface Driver {
   id: string; first_name: string; last_name: string; phone: string | null; license_number: string | null;
-  license_expires_on: string | null; status: string; note: string | null; archived_at: string | null;
+  license_expires_on: string | null; status: string; note: string | null; archived_at: string | null; shift: { days: number[] | null; from: string; to: string } | null;
   vehicle_id: string | null; vehicle_plate: string | null;
 }
 export interface VDoc { id: string; doc_type: string; number: string | null; issued_on: string | null; expires_on: string | null; note: string | null }
 export interface Maint { id: string; kind: string; performed_on: string; odometer_km: number | null; description: string; cost: number | null }
 export interface Device {
   id: string; imei: string; model: string | null; manufacturer: string | null; protocol: string | null; firmware: string | null;
-  config: Record<string, unknown>; status: string; vehicle_id: string | null; sim_card_id: string | null;
+  config: Record<string, unknown>; status: string; vehicle_id: string | null;
   last_seen_at: string | null; last_lat: number | null; last_lon: number | null; last_gps_time: string | null;
-  archived_at: string | null; connection_status: "online" | "stale" | "offline"; vehicle_plate: string | null; sim_phone: string | null;
-}
-export interface Sim {
-  id: string; phone: string; iccid: string | null; operator: string | null; tariff: string | null; status: string;
-  activated_on: string | null; expires_on: string | null; note: string | null; archived_at: string | null;
-  device_id: string | null; device_imei: string | null;
+  archived_at: string | null; connection_status: "online" | "stale" | "offline"; vehicle_plate: string | null;
 }
 export interface Diagnostics {
   connection_status: string; last_seen_at: string | null; seconds_since_last_seen: number | null;
@@ -49,7 +44,7 @@ export interface Geofence {
 export interface Notif { id: string; kind: string; title: string; body: string; vehicle_id: string | null; event_at: string; created_at: string; read_at: string | null }
 export interface RuleKind { kind: string; label: string; implemented: boolean; note: string | null; params: Record<string, { min: number; max: number; default: number }>; geofence_filter: boolean }
 export interface Rule { id: string; name: string; kind: string; enabled: boolean; params: Record<string, unknown>; channels: string[]; roles: string[]; vehicle_ids: string[]; cooldown_s: number }
-export interface ChannelInfo { channels: { channel: string; available: boolean; note: string | null }[]; my_telegram_chat_id_set: boolean }
+export interface ChannelInfo { channels: { channel: string; available: boolean; note: string | null }[]; my_telegram_chat_id_set: boolean; my_phone_set: boolean }
 export interface ReportKind { kind: string; label: string; implemented: boolean; note?: string; needs: string[]; optional?: string[] }
 export interface ReportJob { id: string; kind: string; format: string; params: Record<string, string>; status: "queued" | "running" | "done" | "failed" | "expired";
   error: string | null; file_name: string | null; size_bytes: number | null; row_count: number | null; created_at: string; finished_at: string | null }
@@ -60,8 +55,17 @@ export interface Overview {
   days: { date: string; distance_km: number; trips: number }[];
   vehicles: { vehicle_id: string; plate_number: string; name: string | null; distance_km: number; trips: number; moving_s: number; work_s: number; idle_s: number;
     moving_pct: number | null; active_days: number; active_days_pct: number; max_speed: number | null; speeding: number }[];
-  drivers: { driver_id: string | null; name: string; distance_km: number; trips: number; moving_s: number; max_speed: number | null; speeding: number }[];
+  drivers: { driver_id: string | null; name: string; distance_km: number; trips: number; moving_s: number; max_speed: number | null; speeding: number; has_shift: boolean; in_shift_km: number | null; outside_shift_km: number | null }[];
   devices_attention: { imei: string; plate_number: string | null; status: string; last_seen_at: string | null }[];
   geofences: { geofence_id: string; name: string; visits: number; inside_s: number }[];
-  fuel: { available: boolean; note: string }; speeding_note: string;
+  fuel: FuelSummary; speeding_note: string;
 }
+export interface FuelSummaryRow { vehicle_id: string; plate_number: string; start_l: number | null; end_l: number | null; refueled_l: number; drained_l: number;
+  consumed_l: number | null; distance_km: number; l_per_100km: number | null; refuels: number; drains: number }
+export interface FuelSummary { available: boolean; vehicles: FuelSummaryRow[]; events: unknown[]; totals: { refueled_l: number; drained_l: number; consumed_l: number; distance_km: number; l_per_100km: number | null };
+  uncalibrated: string[]; note: string }
+export interface FuelSensorCfg { vehicle_id: string; source: string; tank_capacity_l: number | null; calibration: [number, number][]; calibrated: boolean; smoothing: number; refuel_min_l: number; drain_min_l: number }
+export interface FuelLevels { configured: boolean; calibrated: boolean; source?: string; total_points?: number; note?: string | null;
+  points: { t: string; raw: number | null; liters: number | null; speed: number | null }[];
+  events: { kind: "refuel" | "drain"; start: string; end: string; liters: number; before: number; after: number }[];
+  summary: { start_l: number | null; end_l: number | null; refueled_l: number; drained_l: number; consumed_l: number | null; distance_km: number; l_per_100km: number | null } | null }

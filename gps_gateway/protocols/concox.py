@@ -2,7 +2,8 @@
 
 HOLAT: haqiqiy qurilmada TEKSHIRILMAGAN (verified=False). Quyidagi tuzilma GT06 ommaviy protokol
 tavsifiga asoslangan; aniq model va firmware uchun Concox hujjati olinmagan. Ma'lum cheklovlar:
-  - ACC/ignition, batareya, signal (0x13 status), alarm paketlari (0x16/0x26) DEKODLANMAYDI;
+  - holat paketi (0x13): ACC (terminal info bit1) va batareya darajasi (0–6) o'qiladi; alarm paketlari (0x16/0x26): SOS va
+    quvvat uzilishi signal baytidan olinadi (boshqa signallar — zarba, geozona — e'tiborsiz);
   - lokatsiya paketlariga server javob BERMAYDI (ba'zi modellar javob talab qilishi mumkin);
   - 0x7979 (uzun freym) o'tkazib yuboriladi.
 
@@ -20,6 +21,10 @@ from gps_gateway.protocols.base import (Action, Heartbeat, Invalid, Login, Posit
 
 START, START_LONG, STOP = b"\x78\x78", b"\x79\x79", b"\x0d\x0a"
 P_LOGIN, P_LOCATION, P_HEARTBEAT, P_LOCATION_LBS = 0x01, 0x12, 0x13, 0x22
+P_ALARM, P_ALARM_LBS = 0x16, 0x26
+# Signal bayti (kontentning oxirgidan 2-si) va terminal info bitlari (3-5): GT06 ommaviy tavsifi; MODELGA QARAB TEKSHIRILSIN
+ALARM_BYTE = {0x01: "sos", 0x02: "power_cut"}
+ALARM_BITS = {1: "sos", 3: "power_cut"}
 
 
 def build_frame(protocol: int, content: bytes, serial: int) -> bytes:
@@ -47,6 +52,15 @@ def _decode_location(content: bytes) -> Position:
     has_fix = positioned and not (lat == 0 and lon == 0)
     return Position(gps_time=gps_time, lat=lat, lon=lon, speed_kmh=float(speed), heading=float(heading),
                     satellites=sats, has_fix=has_fix, sensors={"status_word": status})
+
+
+def _acc(content: bytes) -> bool | None:
+    return bool(content[-5] & 0x02) if len(content) >= 5 else None
+
+
+def _alarm(content: bytes) -> str | None:
+    """content = ... terminal_info, voltage, gsm, alarm, language (oxiridan hisoblanadi)."""
+    return ALARM_BYTE.get(content[-2]) or ALARM_BITS.get((content[-5] >> 3) & 0x07)
 
 
 class ConcoxSession(Session):
@@ -123,7 +137,20 @@ class ConcoxSession(Session):
         if self.imei is None:
             return Invalid("malformed", raw, fatal=True)  # loginsiz ma'lumot
         if protocol == P_HEARTBEAT:
-            return Heartbeat(raw, reply=build_frame(P_HEARTBEAT, b"", serial))
+            term, volt = (content[0], content[1]) if len(content) >= 2 else (None, None)
+            alarm = _alarm(content) if len(content) >= 5 else None
+            return Heartbeat(raw, reply=build_frame(P_HEARTBEAT, b"", serial), ignition=None if term is None else bool(term & 0x02),
+                             alarm=alarm, battery_level=volt)
+        if protocol in (P_ALARM, P_ALARM_LBS):
+            reply = build_frame(protocol, b"", serial)
+            code = _alarm(content) if len(content) >= 5 else None
+            try:
+                pos = _decode_location(content[:18])
+            except (ValueError, struct.error):
+                return Heartbeat(raw, reply=reply, alarm=code, ignition=_acc(content))      # koordinatasiz signal
+            pos.event_code = code
+            pos.ignition = _acc(content)
+            return Positions([pos], raw, token=serial, reply=reply)
         if protocol in (P_LOCATION, P_LOCATION_LBS):
             try:
                 pos = _decode_location(content)

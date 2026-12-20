@@ -67,6 +67,11 @@ async def overview(date_from: date | None = None, date_to: date | None = None, v
             ga[e.geofence_id]["inside_s"] += e.duration_s
     geofences = [{"geofence_id": str(g), "name": gnames.get(g, "?"), **a} for g, a in sorted(ga.items(), key=lambda x: -x[1]["visits"])]
 
+    from routers.fuel import fleet_summary
+    fuel_info = await fleet_summary(session, org, d1, d2, vehicle_id)
+    if not fuel_info["available"] and not fuel_info["uncalibrated"]:
+        fuel_info["note"] = "Yoqilg'i datchigi sozlanmagan (Yoqilg'i bo'limida manba va kalibrovka kiriting); kalibrovkasiz litr ko'rsatilmaydi"
+
     total_dist = sum(v["distance_km"] for v in vehicles)
     total_moving = sum(v["moving_s"] for v in vehicles)
     total_work = sum(v["work_s"] for v in vehicles)
@@ -80,6 +85,6 @@ async def overview(date_from: date | None = None, date_to: date | None = None, v
                    "moving_pct": (total_moving / total_work * 100) if total_work else None,
                    "active_vehicles": sum(1 for v in vehicles if v["trips"]), "vehicles": len(vehicles)},
         "days": days, "vehicles": vehicles, "drivers": drivers, "devices_attention": attention, "geofences": geofences,
-        "fuel": {"available": False, "note": "Yoqilg'i datchigi va kalibrovka ma'lumoti yo'q; kalibrovkasiz litr ko'rsatilmaydi"},
+        "fuel": fuel_info,
         "speeding_note": rd.SPEED_NOTE,
     }

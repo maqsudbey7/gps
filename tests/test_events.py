@@ -330,7 +330,7 @@ async def test_channel_states_are_honest_when_not_configured(w, session_factory)
         rows = (await s.execute(select(NotificationDelivery))).scalars().all()
     by = {(r.channel): (r.status, r.detail) for r in rows}
     assert by["web"][0] == "sent" and by["email"] == ("skipped", "SMTP sozlanmagan")
-    assert by["telegram"] == ("skipped", "Telegram bot tokeni sozlanmagan") and by["sms"] == ("skipped", "SMS provayder ulanmagan")
+    assert by["telegram"] == ("skipped", "Telegram bot tokeni sozlanmagan") and by["sms"] == ("skipped", "SMS provayder (Eskiz) sozlanmagan")
 
 
 async def test_telegram_skipped_without_chat_id_then_delivered_with_it(w, session_factory):
@@ -436,3 +436,331 @@ async def test_event_engine_failure_never_breaks_ingestion(w, session_factory):
     assert await w.feed(pos(0, speed=10)) == (1, "ok")
     async with session_factory() as s:
         assert (await s.execute(select(func.count()).select_from(Device).where(Device.last_lat.is_not(None)))).scalar_one() == 1
+
+
+# ================= SOS, signal, holat, nosozlik (PHASE 12+) =================
+def alarm_pos(code, sec=0, fix=True, **kw):
+    p = pos(sec, **kw)
+    p.event_code, p.has_fix = code, fix
+    return p
+
+
+async def test_sos_alarm_notifies_once_even_if_packet_is_resent(w):
+    await w.rule("sos", cooldown=0)
+    p = alarm_pos("sos", 10, lat=41.2, lon=69.1)
+    assert await w.feed(p) == (1, "ok")
+    n = await notifs(w)
+    assert len(n) == 2 and all("SOS" in x.title and "41.20000, 69.10000" in x.body for x in n)           # org_admin + dispatcher
+    assert await w.feed(alarm_pos("sos", 10, lat=41.2, lon=69.1)) == (1, "duplicate")                    # qurilma qayta yubordi
+    assert await w.count(Notification) == 2 and await w.count(Event, kind="sos") == 1
+    await w.feed(alarm_pos("sos", 60, lat=41.2, lon=69.1))                                                # yangi bosish: yangi signal
+    assert await w.count(Event, kind="sos") == 2
+
+
+async def test_sos_without_gps_fix_is_not_lost_and_uses_last_known_location(w):
+    await w.rule("sos")
+    await w.feed(pos(0, lat=41.5, lon=69.5))                          # oxirgi ma'lum joy
+    ack = await w.feed(alarm_pos("sos", 30, fix=False, lat=0.0, lon=0.0))
+    assert ack == (1, "invalid_data")                                  # nuqta saqlanmaydi (koordinata yo'q) ...
+    n = await notifs(w)
+    assert len(n) == 2 and "41.50000, 69.50000" in n[0].body            # ... lekin SOS yo'qolmadi, oxirgi joy bilan
+    assert await w.count(Event, kind="sos") == 1
+
+
+async def test_sos_without_any_known_location_says_so(w):
+    await w.rule("sos")
+    await w.feed(alarm_pos("sos", 5, fix=False, lat=0.0, lon=0.0))
+    assert "Joylashuv noma'lum" in (await notifs(w))[0].body
+
+
+async def test_power_cut_alarm_maps_to_power_disconnected(w):
+    await w.rule("power_disconnected")
+    await w.feed(alarm_pos("power_cut", 20))
+    ev = await _events(w)
+    assert [e.kind for e in ev] == ["power_disconnected"] and ev[0].data == {"source": "alarm"}
+
+
+async def test_teltonika_sos_button_via_configured_io(w, session_factory):
+    await w.rule("sos")
+    await set_dev(w, config={"sos_io": 4})
+    p = lambda sec, v: Position(gps_time=NOW - timedelta(minutes=30) + timedelta(seconds=sec), lat=41.0, lon=69.0, speed_kmh=0.0, satellites=9, sensors={"io_4": v})
+    await w.feed(p(0, 0), p(10, 0))
+    assert await w.count(Event, kind="sos") == 0
+    await w.feed(p(20, 1), p(30, 1), p(40, 1))                         # bosilgan holatda turibdi: bitta signal
+    assert await w.count(Event, kind="sos") == 1
+    await w.feed(p(50, 0), p(60, 1))
+    assert await w.count(Event, kind="sos") == 2
+
+
+async def test_teltonika_without_sos_io_config_never_raises_sos(w):
+    await w.rule("sos")
+    p = Position(gps_time=NOW - timedelta(minutes=30), lat=41.0, lon=69.0, speed_kmh=0.0, satellites=9, sensors={"io_4": 1})
+    await w.feed(p)
+    assert await w.count(Event, kind="sos") == 0
+
+
+async def test_status_packet_ignition_and_alarm_fire_on_change_only(w):
+    await w.rule("ignition_on")
+    await w.rule("sos")
+    await w.ingest.touch(w.info, ignition=False)
+    await w.ingest.touch(w.info, ignition=True)
+    assert await w.count(Event, kind="ignition_on") == 1
+    await w.ingest.touch(w.info, ignition=True, alarm="sos")
+    await w.ingest.touch(w.info, ignition=True, alarm="sos")           # signal bayrog'i davom etmoqda: takror emas
+    assert await w.count(Event, kind="sos") == 1
+    await w.ingest.touch(w.info, ignition=True, alarm=None)            # keyingi holat paketida signal yo'q: bayroq tozalanadi
+    await w.ingest.touch(w.info, ignition=True, alarm="sos")          # yana paydo bo'ldi
+    assert await w.count(Event, kind="sos") == 2
+
+
+async def test_device_malfunction_gps_missing_while_connected(w):
+    await w.rule("device_malfunction", {"no_fix_minutes": 15})
+    await set_dev(w, last_seen_at=NOW - timedelta(minutes=1), last_gps_time=NOW - timedelta(minutes=40), last_lat=41.0, last_lon=69.0)
+    assert (await w.engine.run_monitor())["device_malfunction"] == 1
+    assert (await w.engine.run_monitor())["device_malfunction"] == 0                      # takror yo'q
+    assert "oxirgi koordinata 40 daqiqa oldin" in (await notifs(w))[0].body
+    await set_dev(w, last_gps_time=NOW)                                                    # signal tiklandi
+    await w.engine.run_monitor()
+    await set_dev(w, last_gps_time=NOW - timedelta(minutes=30))
+    assert (await w.engine.run_monitor())["device_malfunction"] == 1                      # yangi nosozlik
+
+
+async def test_device_malfunction_not_for_offline_or_fresh_gps_and_never_fix(w):
+    await w.rule("device_malfunction", {"no_fix_minutes": 15})
+    await set_dev(w, last_seen_at=NOW - timedelta(hours=2), last_gps_time=NOW - timedelta(hours=3))
+    assert (await w.engine.run_monitor())["device_malfunction"] == 0                      # aloqa yo'q: bu offline, nosozlik emas
+    await set_dev(w, last_seen_at=NOW - timedelta(minutes=1), last_gps_time=NOW - timedelta(minutes=2))
+    assert (await w.engine.run_monitor())["device_malfunction"] == 0                      # koordinata yangi
+    await set_dev(w, last_gps_time=None)
+    assert (await w.engine.run_monitor())["device_malfunction"] == 1
+    assert "hech qachon koordinata kelmagan" in (await notifs(w))[0].body
+
+
+async def test_no_fix_packets_keep_device_connected_so_malfunction_is_detectable(w):
+    """Teltonika koordinatasiz (no fix) yozuv yuboradi: aloqa vaqti yangilanadi, lekin koordinata saqlanmaydi."""
+    await w.rule("device_malfunction", {"no_fix_minutes": 5})
+    await w.feed(pos(0, lat=41.0))                                                          # 30 daqiqa oldin yaxshi nuqta
+    bad = Position(gps_time=NOW - timedelta(seconds=30), lat=0.0, lon=0.0, speed_kmh=0.0, satellites=0, has_fix=False)
+    assert await w.feed(bad) == (1, "invalid_data")
+    assert (await w.engine.run_monitor())["device_malfunction"] == 1
+
+
+# ---- haqiqiy TCP orqali yangi adapterlar ----
+async def _serve(w, adapter, protocol):
+    from gps_gateway.server import GatewayServer
+    async with w.sf() as s:
+        (await s.get(Device, w.ids["device"])).protocol = protocol
+        await s.commit()
+    srv = GatewayServer(adapter, w.ingest)
+    return srv, await srv.start("127.0.0.1", 0)
+
+
+async def test_queclink_over_tcp_sos_flow(w):
+    import asyncio
+    from gps_gateway.protocols.queclink import QueclinkAdapter
+    from tests.test_protocols_extra import gtmsg
+    await w.rule("sos")
+    srv, port = await _serve(w, QueclinkAdapter(), "queclink")
+    try:
+        r, wr = await asyncio.open_connection("127.0.0.1", port)
+        wr.write(gtmsg("GTSOS", imei=IMEI, t="20260305114500", count="0A1B"))
+        assert await asyncio.wait_for(r.readuntil(b"$"), 3) == b"+SACK:0A1B$"      # qurilma kutgan tasdiq
+        await asyncio.sleep(0.2)
+        n = await notifs(w)
+        assert len(n) == 2 and "SOS" in n[0].title
+        assert await w.count(Event, kind="sos") == 1
+        wr.close()
+    finally:
+        await srv.stop()
+
+
+async def test_sinotrack_over_tcp_position_flow(w):
+    import asyncio
+    from gps_gateway.protocols.sinotrack import SinotrackAdapter
+    from models import GpsPoint
+    srv, port = await _serve(w, SinotrackAdapter(), "sinotrack")
+    try:
+        r, wr = await asyncio.open_connection("127.0.0.1", port)
+        wr.write(b"*HQ,356938035643809,V1,114500,A,4118.6660,N,06916.7820,E,10.00,90,050326,FFFFFBFF#")
+        await asyncio.sleep(0.4)
+        assert await w.count(GpsPoint) == 1
+        async with w.sf() as s:
+            d = await s.get(Device, w.ids["device"])
+        assert d.last_lat == pytest.approx(41.311, abs=1e-3) and d.last_lon == pytest.approx(69.2797, abs=1e-3)
+        wr.close()
+    finally:
+        await srv.stop()
+
+
+async def test_concox_sos_over_tcp_without_gps_still_alerts(w):
+    import asyncio
+    from gps_gateway.protocols.concox import ConcoxAdapter, build_frame
+    from tests.helpers.packets import c_login
+    from tests.test_protocols_extra import alarm_content
+    await w.rule("sos")
+    srv, port = await _serve(w, ConcoxAdapter(), "concox")
+    try:
+        r, wr = await asyncio.open_connection("127.0.0.1", port)
+        wr.write(c_login(IMEI))
+        await asyncio.wait_for(r.readexactly(10), 3)
+        wr.write(build_frame(0x16, alarm_content(0x01, fix=False), 5))
+        assert await asyncio.wait_for(r.readexactly(10), 3) == build_frame(0x16, b"", 5)      # signal paketiga javob
+        await asyncio.sleep(0.3)
+        assert await w.count(Event, kind="sos") == 1
+        wr.close()
+    finally:
+        await srv.stop()
+
+
+# ================= SMS (Eskiz) =================
+def eskiz_client(handler):
+    import httpx
+    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+
+async def test_eskiz_login_then_send_with_bearer_and_normalised_phone():
+    import httpx
+    from services.delivery import EskizTransport
+    seen = []
+
+    def handler(req: httpx.Request):
+        seen.append((req.url.path, req.headers.get("authorization"), req.content.decode()))
+        if req.url.path.endswith("/auth/login"):
+            return httpx.Response(200, json={"data": {"token": "TKN"}})
+        return httpx.Response(200, json={"status": "waiting"})
+    tr = EskizTransport("a@x.uz", "PW", "4546", eskiz_client(handler))
+    await tr.send(User(email="a@x.uz", phone="998901234567"), "Sarlavha", "Matn")
+    await tr.send(User(email="a@x.uz", phone="+998 90 123-45-67"), "Yana", "Matn")
+    paths = [p for p, _, _ in seen]
+    assert paths == ["/api/auth/login", "/api/message/sms/send", "/api/message/sms/send"]           # token qayta ishlatildi
+    assert seen[1][1] == "Bearer TKN" and "mobile_phone=998901234567" in seen[1][2] and "from=4546" in seen[1][2]
+
+
+async def test_eskiz_relogins_once_on_401_and_never_leaks_credentials():
+    import httpx
+    from services.delivery import EskizTransport, _safe_detail
+    state = {"logins": 0}
+
+    def handler(req: httpx.Request):
+        if req.url.path.endswith("/auth/login"):
+            state["logins"] += 1
+            return httpx.Response(200, json={"data": {"token": f"T{state['logins']}"}})
+        return httpx.Response(401) if req.headers["authorization"] == "Bearer T1" else httpx.Response(200, json={})
+    tr = EskizTransport("a@x.uz", "SECRETPW", client=eskiz_client(handler))
+    await tr.send(User(email="a@x.uz", phone="998901234567"), "s", "b")
+    assert state["logins"] == 2                                                                      # muddati tugagan token almashtirildi
+
+    def broken(req: httpx.Request):
+        raise httpx.ConnectError("failed https://notify.eskiz.uz/api/auth/login password=SECRETPW")
+    err = None
+    try:
+        await EskizTransport("a@x.uz", "SECRETPW", client=eskiz_client(broken)).send(User(email="a", phone="998901234567"), "s", "b")
+    except Exception as e:  # noqa: BLE001
+        err = e
+    assert err is not None and "SECRETPW" not in _safe_detail(err)
+    bad_login = EskizTransport("a@x.uz", "SECRETPW", client=eskiz_client(lambda r: httpx.Response(401)))
+    with pytest.raises(RuntimeError, match="HTTP 401"):
+        await bad_login.send(User(email="a", phone="998901234567"), "s", "b")
+    with pytest.raises(ValueError):
+        await tr.send(User(email="a", phone="12345"), "s", "b")
+
+
+async def test_sms_channel_states_by_phone_and_configuration(w, session_factory):
+    await w.rule("ignition_on", channels=("sms",), roles=["org_admin", "dispatcher"])
+    async with session_factory() as s:
+        u = (await s.execute(select(User).where(User.email == "admin_a@x.uz"))).scalar_one()
+        u.phone = "998901234567"
+        await s.commit()
+    engine = EventEngine(session_factory, {"sms": FakeTransport()}, w.clock)
+    w.ingest.events = engine
+    await w.feed(pos(0, ign=False), pos(10, ign=True))
+    async with session_factory() as s:
+        rows = {(await s.get(User, (await s.get(Notification, r.notification_id)).user_id)).email: (r.status, r.detail)
+                for r in (await s.execute(select(NotificationDelivery))).scalars()}
+    assert rows["admin_a@x.uz"] == ("pending", None) and rows["disp_a@x.uz"] == ("skipped", "Foydalanuvchida telefon raqami yo'q")
+    stats = await deliver_pending(session_factory, {"sms": w.email}, now=NOW)
+    assert stats["sent"] == 1 and w.email.sent[0][0] == "admin_a@x.uz"
+
+
+# ================= haydovchi smenasi =================
+async def assign_driver(w, shift):
+    from models import Driver, DriverAssignment
+    async with w.sf() as s:
+        d = Driver(organization_id=w.seed["org_a"], first_name="Ali", last_name="Valiyev", shift=shift)
+        s.add(d)
+        await s.flush()
+        s.add(DriverAssignment(organization_id=w.seed["org_a"], driver_id=d.id, vehicle_id=w.ids["vehicle"]))
+        await s.commit()
+
+
+async def test_outside_shift_fires_once_per_drive_and_again_after_a_real_stop(w):
+    # pos() vaqtlari ~11:30 UTC = 16:30 Toshkent; smena 06:00–12:00 => smenadan tashqari
+    await assign_driver(w, {"days": None, "from": "06:00", "to": "12:00"})
+    await w.rule("outside_shift")
+    await w.feed(pos(0, speed=0), pos(10, speed=0))
+    assert await w.count(Event, kind="outside_shift") == 0                                  # turibdi: harakat emas
+    await w.feed(pos(20, speed=40), pos(30, speed=45), pos(40, speed=50))
+    assert await w.count(Event, kind="outside_shift") == 1
+    n = (await notifs(w))[0]
+    assert "smenadan tashqari" in n.title and "Valiyev Ali" in n.body and "06:00–12:00" in n.body
+    await w.feed(pos(50, speed=0), pos(100, speed=0), pos(110, speed=30))                   # qisqa to'xtash (<5 daq): yangi hodisa yo'q
+    assert await w.count(Event, kind="outside_shift") == 1
+    await w.feed(pos(120, speed=0), pos(440, speed=0), pos(450, speed=40))                  # 5+ daqiqa turdi, qayta yurdi
+    assert await w.count(Event, kind="outside_shift") == 2
+
+
+async def test_inside_shift_or_no_shift_or_no_driver_never_fires(w):
+    await w.rule("outside_shift")
+    await w.feed(pos(0, speed=40), pos(10, speed=40))                                       # haydovchi biriktirilmagan
+    assert await w.count(Event) == 0
+    await assign_driver(w, None)                                                             # smena belgilanmagan
+    await w.feed(pos(20, speed=40), pos(30, speed=40))
+    assert await w.count(Event) == 0
+
+
+async def test_inside_shift_does_not_fire(w):
+    await assign_driver(w, {"days": None, "from": "08:00", "to": "20:00"})                  # 16:30 smena ichida
+    await w.rule("outside_shift")
+    await w.feed(pos(0, speed=40), pos(10, speed=40))
+    assert await w.count(Event) == 0
+
+
+# ================= yoqilg'i bildirishnomalari =================
+async def test_fuel_drain_and_refuel_notifications_once_and_min_liters_filter(w):
+    from models import FuelSensor
+    async with w.sf() as s:
+        s.add(FuelSensor(organization_id=w.seed["org_a"], vehicle_id=w.ids["vehicle"], source="io_9", tank_capacity_l=200,
+                         calibration=[[500, 0], [4500, 200]], smoothing=3, refuel_min_l=8, drain_min_l=10))
+        await s.commit()
+    await w.rule("fuel_drain")
+    await w.rule("fuel_refuel", {"min_liters": 40})
+    raw = lambda l: round(500 + l / 200 * 4000)  # noqa: E731
+    t = [NOW - timedelta(minutes=90)]
+
+    def P(level, speed=0.0):
+        t[0] += timedelta(seconds=30)
+        return Position(gps_time=t[0], lat=41.0, lon=69.0, speed_kmh=speed, satellites=9, sensors={"io_9": raw(level)})
+
+    await w.feed(*[P(120) for _ in range(12)], *[P(90) for _ in range(12)])            # turgan joyda 120 -> 90 (30 l kamaydi)
+    await w.feed(P(90, 40))                                                             # harakat: segmentni ajratadi
+    assert (await w.engine.run_monitor())["fuel"] == 1
+    n = await notifs(w)
+    assert len(n) == 2 and "yoqilg'i keskin kamaydi (−30 l)" in n[0].title and "oqish yoki o'g'irlik" in n[0].body
+    assert (await w.engine.run_monitor())["fuel"] == 0                                  # takror yo'q
+    await w.feed(*[P(90) for _ in range(12)], *[P(150) for _ in range(12)], P(150, 40))   # +60 l quyildi
+    assert (await w.engine.run_monitor())["fuel"] == 1
+    assert any("quyildi (+60 l)" in x.title for x in await notifs(w))
+    await w.feed(*[P(150) for _ in range(12)], *[P(170) for _ in range(12)], P(170, 40))  # +20 l < min_liters 40: bildirishnoma yo'q
+    assert (await w.engine.run_monitor())["fuel"] == 0
+    assert await w.count(Event, kind="fuel_refuel") == 1
+
+
+async def test_fuel_alerts_skip_uncalibrated_sensor(w):
+    from models import FuelSensor
+    async with w.sf() as s:
+        s.add(FuelSensor(organization_id=w.seed["org_a"], vehicle_id=w.ids["vehicle"], source="io_9", calibration=[]))
+        await s.commit()
+    await w.rule("fuel_drain")
+    p = lambda sec, v: Position(gps_time=NOW - timedelta(minutes=30) + timedelta(seconds=sec), lat=41, lon=69, speed_kmh=0.0, satellites=9, sensors={"io_9": v})  # noqa: E731
+    await w.feed(*[p(i * 10, 4000) for i in range(10)], *[p(100 + i * 10, 1000) for i in range(10)])
+    assert (await w.engine.run_monitor())["fuel"] == 0 and await w.count(Notification) == 0

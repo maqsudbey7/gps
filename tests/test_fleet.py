@@ -172,3 +172,19 @@ async def test_update_to_existing_plate_is_409(client, seed):
     r = await client.patch(f"{V}/{v2['id']}", headers=h, json={"plate_number": "01a 001 aa"})
     assert r.status_code == 409
     assert (await client.get(f"{V}/{v2['id']}", headers=h)).json()["plate_number"] == "01A002AA"
+
+
+async def test_driver_shift_crud_validation_and_audit(client, seed, session):
+    h = await auth_header(client, "admin_a@x.uz")
+    shift = {"days": [0, 1, 2, 3, 4], "from": "08:00", "to": "18:00"}
+    d = await mkd(client, h, shift=shift)
+    assert d["shift"] == shift
+    for bad in ({"days": [7], "from": "08:00", "to": "18:00"}, {"days": [], "from": "08:00", "to": "18:00"}, {"from": "8:00", "to": "18:00"},
+                {"days": [1], "from": "25:00", "to": "18:00"}):
+        assert (await client.post(D, headers=h, json={"first_name": "a", "last_name": "b", "shift": bad})).status_code == 422, bad
+    up = await client.patch(f"{D}/{d['id']}", headers=h, json={"shift": {"days": None, "from": "22:00", "to": "06:00"}})
+    assert up.status_code == 200 and up.json()["shift"] == {"days": None, "from": "22:00", "to": "06:00"}   # tungi smena
+    assert (await client.patch(f"{D}/{d['id']}", headers=h, json={"note": "x"})).json()["shift"]["from"] == "22:00"     # boshqa maydon smenaga tegmaydi
+    assert (await client.patch(f"{D}/{d['id']}", headers=h, json={"shift": None})).json()["shift"] is None                # smenani olib tashlash
+    a = [x for x in (await session.execute(select(AuditLog).where(AuditLog.action == "driver.update"))).scalars()]
+    assert a[0].before["shift"] == shift and a[0].after["shift"]["from"] == "22:00"

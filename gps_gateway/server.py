@@ -128,14 +128,14 @@ class GatewayServer:
                             return  # login qilinmagan
                         ack, result = await self.ingest.handle_positions(dev, action.positions)
                         await self.ingest.log_packet(dev.imei, name, remote, action.raw, result)
-                        reply = session.positions_response(ack, action.token)
+                        reply = action.reply if (action.reply and ack) else session.positions_response(ack, action.token)
                         if reply:
                             writer.write(reply)
                             await writer.drain()
                     elif isinstance(action, Heartbeat):
                         if dev is None:
                             return
-                        await self.ingest.touch(dev)
+                        await self.ingest.touch(dev, ignition=action.ignition, alarm=action.alarm)
                         await self.ingest.log_packet(dev.imei, name, remote, action.raw, "ok")
                         if action.reply:
                             writer.write(action.reply)

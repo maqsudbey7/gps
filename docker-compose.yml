@@ -37,6 +37,8 @@ services:
     ports:
       - "5027:5027"   # Teltonika (TCP)
       - "5023:5023"   # Concox (TCP)
+      - "5026:5026"   # Queclink (TCP)
+      - "5013:5013"   # Sinotrack (TCP)
   monitor:
     build: .
     restart: unless-stopped

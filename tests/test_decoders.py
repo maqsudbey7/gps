@@ -216,7 +216,7 @@ def test_concox_lone_start_byte_at_chunk_end_is_kept():
 def test_concox_unknown_protocol_is_unsupported_not_crash():
     s = ConcoxSession()
     s.data_received(c_login(IMEI))
-    a = s.data_received(build_frame(0x16, b"\x00" * 20, 5))
+    a = s.data_received(build_frame(0x99, b"\x00" * 20, 5))
     assert a[0].reason == "unsupported" and not a[0].fatal
 
 

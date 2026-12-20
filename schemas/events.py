@@ -162,7 +162,9 @@ class NotificationOut(BaseModel):
 
 
 class TelegramIn(BaseModel):
+    """Foydalanuvchining o'z bildirishnoma kanali sozlamalari (faqat berilgan maydonlar o'zgaradi)."""
     telegram_chat_id: str | None = None
+    phone: str | None = None
 
     @field_validator("telegram_chat_id")
     @classmethod
@@ -173,6 +175,17 @@ class TelegramIn(BaseModel):
         if not re.fullmatch(r"-?\d{5,20}", v):
             raise ValueError("Telegram chat ID raqamlardan iborat bo'lishi kerak")
         return v
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, v):
+        if v in (None, ""):
+            return None
+        d = re.sub(r"[\s\-()]", "", v)
+        d = d[1:] if d.startswith("+") else d
+        if not re.fullmatch(r"998\d{9}", d):
+            raise ValueError("Telefon raqami 998XXXXXXXXX ko'rinishida bo'lishi kerak (masalan +998901234567)")
+        return d
 
 
 class DateRange(BaseModel):

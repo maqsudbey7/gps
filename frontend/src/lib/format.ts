@@ -1,7 +1,7 @@
 const TZ = "Asia/Tashkent";
 
 /** DD.MM.YYYY (Asia/Tashkent) */
-export function formatDate(d: Date | string): string {
+export function formatDate(d: Date | string | number): string {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric",
   }).formatToParts(new Date(d));
@@ -9,7 +9,7 @@ export function formatDate(d: Date | string): string {
   return `${p("day")}.${p("month")}.${p("year")}`;
 }
 
-export function formatDateTime(d: Date | string): string {
+export function formatDateTime(d: Date | string | number): string {
   const time = new Intl.DateTimeFormat("en-GB", {
     timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false,
   }).format(new Date(d));

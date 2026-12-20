@@ -49,10 +49,10 @@ async def get_file(client, h, job_id):
 
 
 # ================= kindlar va validatsiya =================
-async def test_kinds_catalog_marks_fuel_unimplemented(client, seed):
+async def test_kinds_catalog_marks_fuel_implemented(client, seed):
     h = await auth_header(client, "viewer_a@x.uz")
     ks = {k["kind"]: k for k in (await client.get(f"{R}/kinds", headers=h)).json()["kinds"]}
-    assert ks["fuel"]["implemented"] is False and "kalibrovka" in ks["fuel"]["note"]
+    assert ks["fuel"]["implemented"] is True and "kalibrovka" in ks["fuel"]["note"]
     assert all(ks[k]["implemented"] for k in ("daily", "weekly", "monthly", "vehicle", "driver", "route", "distance", "stops", "speed", "geofence", "devices"))
 
 
@@ -204,7 +204,7 @@ async def test_route_stops_speed_geofence_and_devices_reports(client, seed, sess
     g1 = table_rows(out["geofence"]["Geozona × transport"])[0]
     assert g1[:5] == ["Ombor", "A1", 1, 1, 0.5]                                                   # zonada 30 daqiqa = 0.5 soat
     dv = table_rows(out["devices"]["Qurilmalar"])
-    assert dv[0][0] == "1" and dv[0][4] == "A1" and dv[0][6] == "offline"                         # last_seen yo'q: halol "offline"
+    assert dv[0][0] == "1" and dv[0][4] == "A1" and dv[0][5] == "offline"                         # last_seen yo'q: halol "offline"
 
 
 async def test_speed_report_empty_without_rules_explains_why(client, seed, session_factory):
@@ -398,3 +398,25 @@ async def test_analytics_limits_isolation_and_filters(client, seed, session_fact
     assert len((await client.get(f"{A}/overview", headers=ha, params={**p, "vehicle_id": str(va)})).json()["vehicles"]) == 1
     assert (await client.get(f"{A}/overview")).status_code == 401
     assert (await client.get(f"{A}/overview", headers=await auth_header(client, "root@x.uz"))).status_code == 400
+
+
+async def test_driver_report_splits_distance_by_shift(client, seed, session_factory):
+    vid = await put_track(session_factory, seed["org_a"], "A1", two_trip_day(), imei="1")
+    async with session_factory() as s:
+        d = Driver(organization_id=seed["org_a"], first_name="Ali", last_name="Valiyev",
+                   shift={"days": None, "from": "06:00", "to": "06:20"})                    # 1-safar (06:10) ichida, 2-safar (06:30+) tashqarida
+        nod = Driver(organization_id=seed["org_a"], first_name="Vali", last_name="Karimov")
+        s.add_all([d, nod])
+        await s.flush()
+        s.add(DriverAssignment(organization_id=seed["org_a"], driver_id=d.id, vehicle_id=vid, valid_from=START - timedelta(days=1)))
+        await s.commit()
+    h = await auth_header(client, "admin_a@x.uz")
+    job = (await make(client, h, "driver", date_from=str(DAY), date_to=str(DAY))).json()
+    await run_all(session_factory)
+    sh = next(iter(sheets((await get_file(client, h, job["id"])).content).values()))
+    rows = {r[0]: r for r in table_rows(sh) if r[0] != "JAMI"}
+    ali = rows["Valiyev Ali"]
+    assert ali[9] == pytest.approx(10.0, rel=0.03) and ali[10] == pytest.approx(5.0, rel=0.04)       # smena ichida / tashqari (km)
+    ov = (await client.get(f"{A}/overview", headers=h, params={"date_from": str(DAY), "date_to": str(DAY)})).json()
+    d0 = next(x for x in ov["drivers"] if x["name"] == "Valiyev Ali")
+    assert d0["has_shift"] is True and d0["outside_shift_km"] == pytest.approx(5.0, rel=0.04)

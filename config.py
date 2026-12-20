@@ -17,7 +17,9 @@ class Settings(BaseSettings):
     gateway_host: str = "0.0.0.0"
     teltonika_port: int = 5027
     concox_port: int = 5023
-    gateway_enabled_protocols: str = "teltonika,concox"
+    queclink_port: int = 5026
+    sinotrack_port: int = 5013
+    gateway_enabled_protocols: str = "teltonika,concox,queclink,sinotrack"
     gateway_idle_timeout_s: int = 300
     gateway_max_frames_per_s: int = 100
     gateway_max_auth_failures: int = 5
@@ -31,6 +33,9 @@ class Settings(BaseSettings):
     smtp_from: str = ""
     smtp_starttls: bool = True
     telegram_bot_token: str = ""
+    eskiz_email: str = ""        # SMS provayderi: Eskiz.uz (hisob ma'lumotlari bo'sh bo'lsa SMS o'chiq)
+    eskiz_password: str = ""
+    eskiz_from: str = "4546"
     reports_dir: str = "./reports_data"
     report_retention_days: int = 30
     report_font_regular: str = ""   # ixtiyoriy: kirill harflarini qo'llaydigan TTF yo'li

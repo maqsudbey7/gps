@@ -9,7 +9,7 @@ import { Field, Modal, Pagination, QueryState, btnGhost, btnPrimary, inputCls, u
 import { t } from "../i18n";
 import { formatDateTime } from "../lib/format";
 import { nullIfEmpty, useDebounced } from "../lib/hooks";
-import type { Device, Diagnostics, Page, Sim, Vehicle } from "../lib/types";
+import type { Device, Diagnostics, Page, Vehicle } from "../lib/types";
 
 const PROTOCOLS = ["teltonika", "concox", "queclink", "sinotrack", "other"];
 
@@ -21,7 +21,6 @@ function ConnBadge({ s }: { s: string }) {
 const schema = z.object({
   imei: z.string().refine((v) => /^\d{15}$/.test(v.replace(/\s+/g, "")), t("dev.imei_invalid")),
   model: z.string().optional(), manufacturer: z.string().optional(), protocol: z.string().optional(), firmware: z.string().optional(),
-  sim_card_id: z.string().optional(),
   config: z.string().optional().refine((v) => {
     if (!v || !v.trim()) return true;
     try { const j = JSON.parse(v); return typeof j === "object" && j !== null && !Array.isArray(j); } catch { return false; }
@@ -32,21 +31,20 @@ type Form = z.infer<typeof schema>;
 function DeviceForm({ device, onClose }: { device?: Device; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const sims = useQuery({ queryKey: ["sims", "free"], queryFn: () => api<Page<Sim>>("/sim-cards?free=true&page_size=100") });
   const { register, handleSubmit, formState: { errors } } = useForm<Form>({
     resolver: zodResolver(schema),
     defaultValues: { imei: device?.imei ?? "", model: device?.model ?? "", manufacturer: device?.manufacturer ?? "",
-      protocol: device?.protocol ?? "", firmware: device?.firmware ?? "", sim_card_id: device?.sim_card_id ?? "",
+      protocol: device?.protocol ?? "", firmware: device?.firmware ?? "",
       config: device && Object.keys(device.config).length ? JSON.stringify(device.config, null, 2) : "" },
   });
   const save = useMutation({
     mutationFn: (v: Form) => {
       const common = { model: nullIfEmpty(v.model), manufacturer: nullIfEmpty(v.manufacturer), protocol: nullIfEmpty(v.protocol),
-        firmware: nullIfEmpty(v.firmware), sim_card_id: nullIfEmpty(v.sim_card_id), config: v.config?.trim() ? JSON.parse(v.config) : {} };
+        firmware: nullIfEmpty(v.firmware), config: v.config?.trim() ? JSON.parse(v.config) : {} };
       return device ? api(`/devices/${device.id}`, { method: "PATCH", body: JSON.stringify(common) })
                     : api("/devices", { method: "POST", body: JSON.stringify({ ...common, imei: v.imei.replace(/\s+/g, "") }) });
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["devices"] }); qc.invalidateQueries({ queryKey: ["sims"] }); toast(t("common.saved")); onClose(); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["devices"] }); toast(t("common.saved")); onClose(); },
     onError: (e) => toast(e instanceof ApiError ? e.message : t("common.error"), "err"),
   });
   return (
@@ -62,15 +60,6 @@ function DeviceForm({ device, onClose }: { device?: Device; onClose: () => void 
           </select>
         </Field>
         <Field label={t("dev.firmware")}><input className={inputCls} {...register("firmware")} /></Field>
-        <div className="col-span-2">
-          <Field label={t("dev.sim")}>
-            <select className={inputCls} {...register("sim_card_id")}>
-              <option value="">{t("dev.pick_sim")}</option>
-              {device?.sim_card_id && <option value={device.sim_card_id}>{device.sim_phone}</option>}
-              {sims.data?.items.map((s) => <option key={s.id} value={s.id}>{s.phone}</option>)}
-            </select>
-          </Field>
-        </div>
         <div className="col-span-2"><Field label={t("dev.config")} error={errors.config?.message}><textarea rows={3} className={`${inputCls} font-mono`} {...register("config")} /></Field></div>
         <div className="col-span-2 flex justify-end gap-2 pt-2">
           <button type="button" className={btnGhost} onClick={onClose}>{t("common.cancel")}</button>
@@ -158,7 +147,7 @@ export default function DevicesPage() {
   const act = useMutation({
     mutationFn: ({ d, kind }: { d: Device; kind: "archive" | "restore" | "detach" }) =>
       kind === "archive" ? api(`/devices/${d.id}`, { method: "DELETE" }) : api(`/devices/${d.id}/${kind}`, { method: "POST" }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["devices"] }); qc.invalidateQueries({ queryKey: ["sims"] }); toast(t("common.saved")); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["devices"] }); toast(t("common.saved")); },
     onError: (e) => toast(e instanceof ApiError ? e.message : t("common.error"), "err"),
   });
   const canWrite = can("devices.write");
@@ -178,7 +167,7 @@ export default function DevicesPage() {
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-500"><tr>
-              {["dev.imei", "dev.model", "dev.protocol", "dev.sim", "dev.vehicle", "dev.connection", "dev.last_seen", "common.actions"].map((h) => <th key={h} className="px-3 py-2 font-medium">{t(h)}</th>)}
+              {["dev.imei", "dev.model", "dev.protocol", "dev.vehicle", "dev.connection", "dev.last_seen", "common.actions"].map((h) => <th key={h} className="px-3 py-2 font-medium">{t(h)}</th>)}
             </tr></thead>
             <tbody>
               {list.data?.items.map((d) => (
@@ -186,7 +175,6 @@ export default function DevicesPage() {
                   <td className="px-3 py-2 font-mono font-medium">{d.imei}</td>
                   <td className="px-3 py-2">{[d.manufacturer, d.model].filter(Boolean).join(" ") || "—"}</td>
                   <td className="px-3 py-2">{d.protocol ?? "—"}</td>
-                  <td className="px-3 py-2">{d.sim_phone ?? t("dev.no_sim")}</td>
                   <td className="px-3 py-2">{d.vehicle_plate ?? t("dev.no_vehicle")}</td>
                   <td className="px-3 py-2"><ConnBadge s={d.connection_status} /></td>
                   <td className="px-3 py-2">{d.last_seen_at ? formatDateTime(d.last_seen_at) : t("dev.never")}</td>

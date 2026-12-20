@@ -7,13 +7,13 @@ import AnalyticsPage from "./pages/AnalyticsPage";
 import DashboardPage from "./pages/DashboardPage";
 import DevicesPage from "./pages/DevicesPage";
 import DriversPage from "./pages/DriversPage";
+import FuelPage from "./pages/FuelPage";
 import GeofencesPage from "./pages/GeofencesPage";
 import LivePage from "./pages/LivePage";
 import LoginPage from "./pages/LoginPage";
 import NotificationsPage from "./pages/NotificationsPage";
 import ReportsPage from "./pages/ReportsPage";
 import RoutesPage from "./pages/RoutesPage";
-import SimCardsPage from "./pages/SimCardsPage";
 import TripsPage from "./pages/TripsPage";
 import VehicleDetailPage from "./pages/VehicleDetailPage";
 import VehiclesPage from "./pages/VehiclesPage";
@@ -37,13 +37,13 @@ export function AppRoutes() {
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/analytics" element={<AnalyticsPage />} />
+        <Route path="/fuel" element={<FuelPage />} />
         <Route path="/routes" element={<RoutesPage />} />
         <Route path="/trips" element={<TripsPage />} />
         <Route path="/vehicles" element={<VehiclesPage />} />
         <Route path="/vehicles/:id" element={<VehicleDetailPage />} />
         <Route path="/drivers" element={<DriversPage />} />
         <Route path="/devices" element={<DevicesPage />} />
-        <Route path="/sim-cards" element={<SimCardsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

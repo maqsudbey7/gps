@@ -1,5 +1,5 @@
 """Rol -> ruxsatlar matritsasi. Har endpoint require_permission() bilan tekshiriladi."""
-RESOURCES = ["vehicles", "drivers", "devices", "sim_cards", "geofences", "reports", "files", "fuel"]
+RESOURCES = ["vehicles", "drivers", "devices", "geofences", "reports", "files", "fuel"]
 
 _READ = {f"{r}.read" for r in RESOURCES} | {"live.read", "trips.read", "notifications.read", "analytics.read"}
 _WRITE = {f"{r}.write" for r in RESOURCES} | {"notifications.manage"}

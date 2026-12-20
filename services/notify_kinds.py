@@ -21,10 +21,16 @@ KINDS: dict[str, dict] = {
                       "note": "GPS tezligidan hisoblanadi; faqat ketma-ket nuqtalar orasi ≤ 3 s bo'lganda ishonchli"},
     "harsh_acceleration": {"label": "Keskin tezlanish", "implemented": True, "params": {"threshold_kmh_per_s": (4, 30, 10)},
                            "note": "GPS tezligidan hisoblanadi; faqat ketma-ket nuqtalar orasi ≤ 3 s bo'lganda ishonchli"},
-    "sos": {"label": "SOS", "implemented": False, "params": {},
-            "note": "Qurilma modeliga xos signal; protokol hujjati yo'q, yozilmagan"},
-    "device_malfunction": {"label": "Qurilma nosozligi", "implemented": False, "params": {},
-                           "note": "Nosozlik mezoni aniqlanmagan (buyurtmachi/qurilma hujjati kerak), yozilmagan"},
+    "fuel_refuel": {"label": "Yoqilg'i quyildi", "implemented": True, "params": {"min_liters": (2, 500, 10)},
+                    "note": "Faqat kalibrovka jadvali kiritilgan transport uchun; turgan joyda baholanadi"},
+    "fuel_drain": {"label": "Yoqilg'i keskin kamaydi (turgan paytda)", "implemented": True, "params": {"min_liters": (2, 500, 10)},
+                   "note": "Faqat kalibrovka jadvali kiritilgan transport uchun; ehtimoliy oqish yoki o'g'irlik, aniq xulosa emas"},
+    "outside_shift": {"label": "Smenadan tashqari harakat", "implemented": True, "params": {},
+                      "note": "Transportga biriktirilgan haydovchining ish smenasi (Haydovchilar) belgilangan bo'lsa; harakat boshlanganda bir marta"},
+    "sos": {"label": "SOS", "implemented": True, "params": {},
+            "note": "Queclink (GTSOS) va Concox (signal paketi) qurilmalaridan; Teltonika'da qurilma konfiguratsiyasida SOS tugmasi IO raqami (config.sos_io) ko'rsatilishi kerak"},
+    "device_malfunction": {"label": "Qurilma nosozligi (GPS signali yo'q)", "implemented": True, "params": {"no_fix_minutes": (5, 1440, 15)},
+                           "note": "Qurilma aloqada, lekin koordinata ko'rsatilgan vaqtdan beri kelmayapti (GPS antenna/ochiq osmon)"},
 }
 
 

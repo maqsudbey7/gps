@@ -43,7 +43,7 @@ def text_value(kind: str, v) -> str:
         return v.strftime("%d.%m.%Y")
     if kind == "dur" and isinstance(v, (int, float)):
         return f"{v / 3600:.2f}"
-    if kind in ("km", "kmh") and isinstance(v, (int, float)):
+    if kind in ("km", "kmh", "l") and isinstance(v, (int, float)):
         return f"{v:.1f}"
     if kind == "pct" and isinstance(v, (int, float)):
         return f"{v:.0f}%"
@@ -61,7 +61,7 @@ def excel_value(kind: str, v):
         return _local(v).replace(tzinfo=None)
     if kind == "dur" and isinstance(v, (int, float)):
         return round(v / 3600, 2)
-    if kind in ("km", "kmh") and isinstance(v, (int, float)):
+    if kind in ("km", "kmh", "l") and isinstance(v, (int, float)):
         return round(v, 1)
     if isinstance(v, datetime):
         return _local(v).replace(tzinfo=None)
@@ -110,7 +110,7 @@ def render_xlsx(data: ReportData) -> bytes:
                     c.number_format = "DD.MM.YYYY HH:MM"
                 elif col.kind == "date":
                     c.number_format = "DD.MM.YYYY"
-                elif col.kind in ("km", "kmh"):
+                elif col.kind in ("km", "kmh", "l"):
                     c.number_format = "0.0"
                 elif col.kind == "dur":
                     c.number_format = "0.00"

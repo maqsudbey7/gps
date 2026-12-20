@@ -7,13 +7,11 @@ import { tokens } from "../api/client";
 import { AuthProvider } from "../auth/AuthContext";
 import { ToastProvider } from "../components/ui";
 
-const ALL = ["live.read", "devices.read", "devices.write", "sim_cards.read", "sim_cards.write", "vehicles.read"];
+const ALL = ["live.read", "devices.read", "devices.write", "vehicles.read"];
 const mk = (permissions: string[]) => ({ id: "1", email: "a@x.uz", full_name: "Ali", role_code: "x", organization_id: "o", permissions });
 const dev = (o = {}) => ({ id: "d1", imei: "356938035643809", model: "FMB920", manufacturer: "Teltonika", protocol: "teltonika", firmware: null,
-  config: {}, status: "active", vehicle_id: null, sim_card_id: null, last_seen_at: null, last_lat: null, last_lon: null, last_gps_time: null,
-  archived_at: null, connection_status: "offline", vehicle_plate: null, sim_phone: null, ...o });
-const sim = (o = {}) => ({ id: "s1", phone: "+998901234567", iccid: null, operator: "Beeline", tariff: null, status: "active",
-  activated_on: null, expires_on: null, note: null, archived_at: null, device_id: null, device_imei: null, ...o });
+  config: {}, status: "active", vehicle_id: null, last_seen_at: null, last_lat: null, last_lon: null, last_gps_time: null,
+  archived_at: null, connection_status: "offline", vehicle_plate: null, ...o });
 const page = (items: unknown[]) => ({ items, total: items.length, page: 1, page_size: 20 });
 
 type Call = { url: string; method: string; body: any };
@@ -51,7 +49,7 @@ test("qurilmalar ro'yxati: IMEI, aloqa holati, 'hech qachon' va biriktirilmagan"
 });
 
 test("IMEI validatsiyasi so'rov yubormaydi; to'g'ri IMEI JSON bilan yuboriladi", async () => {
-  server(ALL, { "GET /devices": () => json(page([])), "GET /sim-cards": () => json(page([])), "POST /devices": () => json(dev(), 201) });
+  server(ALL, { "GET /devices": () => json(page([])), "POST /devices": () => json(dev(), 201) });
   mount("/devices");
   await userEvent.click(await screen.findByRole("button", { name: "Qo'shish" }));
   const dlg = await screen.findByRole("dialog");
@@ -63,11 +61,11 @@ test("IMEI validatsiyasi so'rov yubormaydi; to'g'ri IMEI JSON bilan yuboriladi",
   await userEvent.type(within(dlg).getByLabelText("IMEI"), "356938035643809");
   await userEvent.selectOptions(within(dlg).getByLabelText("Protokol"), "teltonika");
   await userEvent.click(within(dlg).getByRole("button", { name: "Saqlash" }));
-  await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ imei: "356938035643809", protocol: "teltonika", sim_card_id: null, model: null, config: {} }));
+  await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ imei: "356938035643809", protocol: "teltonika", model: null, config: {} }));
 });
 
 test("noto'g'ri JSON konfiguratsiya rad etiladi", async () => {
-  server(ALL, { "GET /devices": () => json(page([])), "GET /sim-cards": () => json(page([])) });
+  server(ALL, { "GET /devices": () => json(page([])), });
   mount("/devices");
   await userEvent.click(await screen.findByRole("button", { name: "Qo'shish" }));
   const dlg = await screen.findByRole("dialog");
@@ -79,7 +77,7 @@ test("noto'g'ri JSON konfiguratsiya rad etiladi", async () => {
 });
 
 test("dublikat IMEI (409) xabari ko'rsatiladi", async () => {
-  server(ALL, { "GET /devices": () => json(page([])), "GET /sim-cards": () => json(page([])), "POST /devices": () => json({ detail: "Bu IMEI allaqachon ro'yxatdan o'tgan" }, 409) });
+  server(ALL, { "GET /devices": () => json(page([])), "POST /devices": () => json({ detail: "Bu IMEI allaqachon ro'yxatdan o'tgan" }, 409) });
   mount("/devices");
   await userEvent.click(await screen.findByRole("button", { name: "Qo'shish" }));
   const dlg = await screen.findByRole("dialog");
@@ -124,32 +122,6 @@ test("faqat o'qish huquqi: yozish tugmalari yo'q, diagnostika bor", async () => 
   await screen.findByText("356938035643809");
   for (const n of ["Qo'shish", "Tahrirlash", "Biriktirish", "Arxivlash"]) expect(screen.queryByRole("button", { name: n })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Diagnostika" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "SIM-kartalar" })).not.toBeInTheDocument();
-});
+ });
 
-test("SIM sahifasi: ro'yxat, muddat o'tgan belgisi, balans haqida halol izoh", async () => {
-  server(ALL, { "GET /sim-cards": () => json(page([sim({ expires_on: "2020-01-01", device_imei: "356938035643809" })])) });
-  mount("/sim-cards");
-  expect(await screen.findByText("+998901234567")).toBeInTheDocument();
-  expect(screen.getByText("Muddati o'tgan")).toBeInTheDocument();
-  expect(screen.getByText("356938035643809")).toBeInTheDocument();
-  expect(screen.getByText(/Balans va trafik avtomatik ko'rsatilmaydi/)).toBeInTheDocument();
-});
 
-test("SIM formasi: ICCID va telefon validatsiyasi, to'g'ri JSON", async () => {
-  server(ALL, { "GET /sim-cards": () => json(page([])), "POST /sim-cards": () => json(sim(), 201) });
-  mount("/sim-cards");
-  await userEvent.click(await screen.findByRole("button", { name: "Qo'shish" }));
-  const dlg = await screen.findByRole("dialog");
-  await userEvent.type(within(dlg).getByLabelText("Telefon raqami"), "abc");
-  await userEvent.type(within(dlg).getByLabelText("ICCID"), "12");
-  await userEvent.click(within(dlg).getByRole("button", { name: "Saqlash" }));
-  expect(await within(dlg).findByText("Telefon raqami noto'g'ri")).toBeInTheDocument();
-  expect(within(dlg).getByText("ICCID 18–20 ta raqam bo'lishi kerak")).toBeInTheDocument();
-  expect(calls.some((c) => c.method === "POST")).toBe(false);
-  await userEvent.clear(within(dlg).getByLabelText("Telefon raqami"));
-  await userEvent.type(within(dlg).getByLabelText("Telefon raqami"), "+998901234567");
-  await userEvent.clear(within(dlg).getByLabelText("ICCID"));
-  await userEvent.click(within(dlg).getByRole("button", { name: "Saqlash" }));
-  await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ phone: "+998901234567", iccid: null, status: "active" }));
-});
