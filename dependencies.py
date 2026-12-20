@@ -1,0 +1,50 @@
+import uuid
+from collections.abc import AsyncIterator
+
+import jwt
+from fastapi import Depends, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from database import get_session, set_tenant
+from models import User, UserSession
+from security.permissions import has_permission
+from security.tokens import decode_access_token
+
+bearer = HTTPBearer(auto_error=False)
+
+
+def client_ip(request: Request) -> str | None:
+    return request.client.host if request.client else None
+
+
+async def resolve_user(session: AsyncSession, token: str) -> tuple[User, uuid.UUID, dict]:
+    """Access token -> (user, session_id, claims). Yaroqsiz bo'lsa HTTPException(401)."""
+    try:
+        data = decode_access_token(token)
+        user_id, sid = uuid.UUID(data["sub"]), uuid.UUID(data["sid"])
+    except (jwt.PyJWTError, KeyError, ValueError):
+        raise HTTPException(401, "Token yaroqsiz yoki muddati tugagan")
+    s = await session.get(UserSession, sid)
+    user = await session.get(User, user_id)
+    if not s or s.revoked or s.user_id != user_id or not user or not user.is_active:
+        raise HTTPException(401, "Sessiya bekor qilingan")
+    return user, sid, data
+
+
+async def current_user(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
+                       session: AsyncSession = Depends(get_session)) -> User:
+    if not creds:
+        raise HTTPException(401, "Autentifikatsiya talab qilinadi")
+    user, sid, _ = await resolve_user(session, creds.credentials)
+    await set_tenant(session, user.organization_id)  # PostgreSQL RLS kontekst
+    user._sid = sid  # type: ignore[attr-defined]
+    return user
+
+
+def require_permission(perm: str):
+    async def dep(user: User = Depends(current_user)) -> User:
+        if not has_permission(user.role_code, perm):
+            raise HTTPException(403, "Bu amal uchun ruxsat yo'q")
+        return user
+    return dep

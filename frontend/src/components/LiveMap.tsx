@@ -1,0 +1,107 @@
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import "leaflet.markercluster";
+import "leaflet.markercluster/dist/MarkerCluster.css";
+import "leaflet.markercluster/dist/MarkerCluster.Default.css";
+import { useEffect, useRef } from "react";
+import { type LiveVehicle, STATUS_COLOR } from "../lib/live";
+
+interface Props {
+  vehicles: LiveVehicle[];
+  selectedId: string | null;
+  followIds: Set<string>;
+  onSelect: (id: string) => void;
+}
+
+// OpenStreetMap standart tile serveri: katta yuklamada o'z tile serveri yoki pullik xizmat kerak (buyurtmachi qarori).
+const TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const UZ_CENTER: L.LatLngTuple = [41.3, 64.5];
+
+function icon(v: LiveVehicle, selected: boolean): L.DivIcon {
+  const color = STATUS_COLOR[v.status];
+  const ring = selected ? "box-shadow:0 0 0 3px #1d4ed8;" : "";
+  // Yo'nalish strelkasi faqat harakatda; to'xtagan/offline transport oddiy nuqta
+  const inner = v.moving && v.heading != null
+    ? `<div style="transform:rotate(${v.heading}deg);width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:16px solid #fff;margin-top:-2px"></div>`
+    : "";
+  return L.divIcon({
+    className: "",
+    iconSize: [26, 26],
+    iconAnchor: [13, 13],
+    html: `<div style="width:26px;height:26px;border-radius:50%;background:${color};border:2px solid #fff;${ring}display:flex;align-items:center;justify-content:center;opacity:${v.status === "offline" ? 0.7 : 1}">${inner}</div>`,
+  });
+}
+
+function tooltipNode(v: LiveVehicle): HTMLElement {
+  const el = document.createElement("span"); // textContent: foydalanuvchi matni HTML sifatida talqin qilinmaydi
+  el.textContent = v.name ? `${v.plate_number} · ${v.name}` : v.plate_number;
+  return el;
+}
+
+export default function LiveMap({ vehicles, selectedId, followIds, onSelect }: Props) {
+  const el = useRef<HTMLDivElement>(null);
+  const map = useRef<L.Map | null>(null);
+  const cluster = useRef<L.MarkerClusterGroup | null>(null);
+  const markers = useRef<Map<string, L.Marker>>(new Map());
+  const fitted = useRef(false);
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+
+  useEffect(() => {
+    const m = L.map(el.current!, { center: UZ_CENTER, zoom: 6, zoomControl: true });
+    L.tileLayer(TILES, { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
+    const c = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 50 });
+    m.addLayer(c);
+    map.current = m;
+    cluster.current = c;
+    return () => { m.remove(); map.current = null; cluster.current = null; markers.current.clear(); fitted.current = false; };
+  }, []);
+
+  // Markerlarni yangilash
+  useEffect(() => {
+    const c = cluster.current;
+    if (!c) return;
+    const seen = new Set<string>();
+    for (const v of vehicles) {
+      if (v.lat == null || v.lon == null) continue;
+      seen.add(v.vehicle_id);
+      const ic = icon(v, v.vehicle_id === selectedId);
+      let mk = markers.current.get(v.vehicle_id);
+      if (!mk) {
+        mk = L.marker([v.lat, v.lon], { icon: ic, title: v.plate_number });
+        mk.bindTooltip(tooltipNode(v), { direction: "top", offset: [0, -12] });
+        mk.on("click", () => onSelectRef.current(v.vehicle_id));
+        markers.current.set(v.vehicle_id, mk);
+        c.addLayer(mk);
+      } else {
+        mk.setLatLng([v.lat, v.lon]);
+        mk.setIcon(ic);
+        mk.setTooltipContent(tooltipNode(v));
+      }
+    }
+    for (const [id, mk] of markers.current) {
+      if (!seen.has(id)) { c.removeLayer(mk); markers.current.delete(id); }
+    }
+    // Birinchi marta koordinatali transport paydo bo'lganda hammasini ko'rsatamiz
+    if (!fitted.current && markers.current.size > 0 && map.current) {
+      fitted.current = true;
+      map.current.fitBounds(L.latLngBounds([...markers.current.values()].map((x) => x.getLatLng())), { maxZoom: 14, padding: [40, 40] });
+    }
+  }, [vehicles, selectedId]);
+
+  // Tanlangan transportga o'tish (kuzatilayotganlar bo'lmasa)
+  useEffect(() => {
+    if (!selectedId || followIds.size > 0 || !map.current) return;
+    const mk = markers.current.get(selectedId);
+    if (mk) map.current.setView(mk.getLatLng(), Math.max(map.current.getZoom(), 14), { animate: true });
+  }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Bir nechta transportni kuzatish: ularning hammasi ko'rinadigan qilib moslashtiriladi
+  useEffect(() => {
+    if (followIds.size === 0 || !map.current) return;
+    const pts = [...followIds].map((id) => markers.current.get(id)?.getLatLng()).filter((p): p is L.LatLng => !!p);
+    if (pts.length) map.current.fitBounds(L.latLngBounds(pts), { maxZoom: 16, padding: [60, 60], animate: true });
+  }, [vehicles, followIds]);
+
+  return <div ref={el} className="h-full w-full" data-testid="live-map" />;
+}

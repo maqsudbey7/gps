@@ -1,0 +1,40 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: navoi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?kerak}
+      POSTGRES_DB: navoi_gps
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U navoi -d navoi_gps"]
+      interval: 10s
+      retries: 5
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+  backend:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    ports: ["8000:8000"]
+  gps-gateway:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    command: ["python", "-m", "gps_gateway.main"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    ports:
+      - "5027:5027"   # Teltonika (TCP)
+      - "5023:5023"   # Concox (TCP)
+volumes:
+  pgdata:

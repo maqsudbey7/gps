@@ -1,0 +1,44 @@
+from pydantic import model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    app_env: str = "development"
+    database_url: str = "postgresql+asyncpg://navoi:change_me@localhost:5432/navoi_gps"
+    redis_url: str = "redis://localhost:6379/0"
+    secret_key: str = "dev-only-change-me"
+    timezone: str = "Asia/Tashkent"
+    # Qurilma holati chegaralari (daqiqa) — TAXMIN, tashkilot darajasida o'zgartiriladi
+    online_max_minutes: int = 5
+    stale_max_minutes: int = 30
+    # GPS gateway
+    gateway_host: str = "0.0.0.0"
+    teltonika_port: int = 5027
+    concox_port: int = 5023
+    gateway_enabled_protocols: str = "teltonika,concox"
+    gateway_idle_timeout_s: int = 300
+    gateway_max_frames_per_s: int = 100
+    gateway_max_auth_failures: int = 5
+    gateway_block_minutes: int = 10
+    raw_packet_log: str = "all"  # all | errors
+    # Bildirishnoma kanallari (bo'sh = o'chiq; "tashqi xizmat faqat kerakli ruxsat/API bo'lsa ishlaydi")
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_starttls: bool = True
+    telegram_bot_token: str = ""
+    embedded_gateway: bool = False  # FAQAT development: gateway API jarayoni ichida (Redis/Docker'siz sinash uchun)
+    live_bus: str = "redis"  # redis | memory (memory faqat dev/test)
+
+    @model_validator(mode="after")
+    def _prod_secret(self):
+        if self.app_env != "development" and (len(self.secret_key) < 32 or self.secret_key.startswith("dev-only")):
+            raise ValueError("SECRET_KEY productionda kamida 32 belgili tasodifiy qiymat bo'lishi kerak")
+        return self
+
+
+settings = Settings()
