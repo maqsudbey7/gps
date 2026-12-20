@@ -25,6 +25,8 @@ class SensorIn(BaseModel):
     smoothing: int = Field(5, ge=1, le=15)
     refuel_min_l: float = Field(8.0, ge=1, le=500)
     drain_min_l: float = Field(10.0, ge=1, le=500)
+    norm_l_per_100km: float | None = Field(None, gt=0, le=500)
+    overuse_pct: float = Field(30.0, ge=5, le=300)
 
     @field_validator("source")
     @classmethod
@@ -36,7 +38,8 @@ class SensorIn(BaseModel):
 
 def _out(s: FuelSensor) -> dict:
     return {"vehicle_id": str(s.vehicle_id), "source": s.source, "tank_capacity_l": s.tank_capacity_l, "calibration": s.calibration or [],
-            "calibrated": len(s.calibration or []) >= 2, "smoothing": s.smoothing, "refuel_min_l": s.refuel_min_l, "drain_min_l": s.drain_min_l}
+            "calibrated": len(s.calibration or []) >= 2, "smoothing": s.smoothing, "refuel_min_l": s.refuel_min_l, "drain_min_l": s.drain_min_l,
+            "norm_l_per_100km": s.norm_l_per_100km, "overuse_pct": s.overuse_pct}
 
 
 async def _sensor(session: AsyncSession, vid: uuid.UUID) -> FuelSensor | None:
@@ -77,6 +80,7 @@ async def put_sensor(vehicle_id: uuid.UUID, body: SensorIn, request: Request, us
         session.add(s)
     s.source, s.tank_capacity_l, s.calibration = body.source, body.tank_capacity_l, [[r, l] for r, l in table]
     s.smoothing, s.refuel_min_l, s.drain_min_l = body.smoothing, body.refuel_min_l, body.drain_min_l
+    s.norm_l_per_100km, s.overuse_pct = body.norm_l_per_100km, body.overuse_pct
     await session.flush()
     audit.record(session, action="fuel_sensor.update", actor_id=user.id, org_id=org, ip=client_ip(request), entity="vehicle", entity_id=str(vehicle_id),
                  before=before, after=_out(s))
@@ -125,6 +129,7 @@ async def levels(vehicle_id: uuid.UUID, date_from: date | None = None, date_to: 
     return {"configured": True, "calibrated": a["calibrated"], "source": s.source, "total_points": len(a["points"]),
             "points": [{"t": p.t.isoformat(), "raw": p.raw, "liters": round(p.liters, 1) if p.liters is not None else None, "speed": p.speed} for p in pts],
             "events": [_ev(e) for e in a["events"]], "summary": a["summary"],
+            "norm_l_per_100km": s.norm_l_per_100km, "overuse": fuel.overuse(a["summary"], s.norm_l_per_100km, s.overuse_pct, 5.0),
             "note": None if a["calibrated"] else "Kalibrovka jadvali kiritilmagan: faqat xom datchik qiymati ko'rsatiladi, litr hisoblanmaydi"}
 
 

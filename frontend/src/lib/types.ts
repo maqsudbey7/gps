@@ -64,8 +64,9 @@ export interface FuelSummaryRow { vehicle_id: string; plate_number: string; star
   consumed_l: number | null; distance_km: number; l_per_100km: number | null; refuels: number; drains: number }
 export interface FuelSummary { available: boolean; vehicles: FuelSummaryRow[]; events: unknown[]; totals: { refueled_l: number; drained_l: number; consumed_l: number; distance_km: number; l_per_100km: number | null };
   uncalibrated: string[]; note: string }
-export interface FuelSensorCfg { vehicle_id: string; source: string; tank_capacity_l: number | null; calibration: [number, number][]; calibrated: boolean; smoothing: number; refuel_min_l: number; drain_min_l: number }
-export interface FuelLevels { configured: boolean; calibrated: boolean; source?: string; total_points?: number; note?: string | null;
+export interface FuelSensorCfg { vehicle_id: string; source: string; tank_capacity_l: number | null; calibration: [number, number][]; calibrated: boolean; smoothing: number; refuel_min_l: number; drain_min_l: number; norm_l_per_100km: number | null; overuse_pct: number }
+export interface FuelOveruse { actual_l100: number; norm_l100: number; over_pct: number; distance_km: number; consumed_l: number; expected_l: number; extra_l: number }
+export interface FuelLevels { configured: boolean; calibrated: boolean; norm_l_per_100km?: number | null; overuse?: FuelOveruse | null; source?: string; total_points?: number; note?: string | null;
   points: { t: string; raw: number | null; liters: number | null; speed: number | null }[];
   events: { kind: "refuel" | "drain"; start: string; end: string; liters: number; before: number; after: number }[];
   summary: { start_l: number | null; end_l: number | null; refueled_l: number; drained_l: number; consumed_l: number | null; distance_km: number; l_per_100km: number | null } | null }

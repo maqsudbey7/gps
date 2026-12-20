@@ -23,6 +23,8 @@ KINDS: dict[str, dict] = {
                            "note": "GPS tezligidan hisoblanadi; faqat ketma-ket nuqtalar orasi ≤ 3 s bo'lganda ishonchli"},
     "fuel_refuel": {"label": "Yoqilg'i quyildi", "implemented": True, "params": {"min_liters": (2, 500, 10)},
                     "note": "Faqat kalibrovka jadvali kiritilgan transport uchun; turgan joyda baholanadi"},
+    "fuel_overuse": {"label": "Yoqilg'i me'yordan ortiq sarflandi", "implemented": True, "params": {"min_km": (2, 500, 10)},
+                     "note": "Datchik sozlamasida me'yoriy sarf (l/100 km) kiritilgan bo'lishi kerak; oqish yoki o'g'irlikdan ham signal berishi mumkin"},
     "fuel_drain": {"label": "Yoqilg'i keskin kamaydi (turgan paytda)", "implemented": True, "params": {"min_liters": (2, 500, 10)},
                    "note": "Faqat kalibrovka jadvali kiritilgan transport uchun; ehtimoliy oqish yoki o'g'irlik, aniq xulosa emas"},
     "outside_shift": {"label": "Smenadan tashqari harakat", "implemented": True, "params": {},

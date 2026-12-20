@@ -21,4 +21,6 @@ class FuelSensor(Base):
     smoothing: Mapped[int] = mapped_column(Integer, default=5)            # medianali silliqlash oynasi (nuqta)
     refuel_min_l: Mapped[float] = mapped_column(Float, default=8.0)
     drain_min_l: Mapped[float] = mapped_column(Float, default=10.0)
+    norm_l_per_100km: Mapped[float | None] = mapped_column(Float)         # me'yoriy sarf (ixtiyoriy); ortiqcha sarfni aniqlash uchun
+    overuse_pct: Mapped[float] = mapped_column(Float, default=30.0)       # me'yordan necha % ortiq bo'lsa signal
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

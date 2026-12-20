@@ -214,8 +214,8 @@ test("yangi qoida: parametr chegarasi tekshiriladi, to'g'ri JSON yuboriladi", as
   await userEvent.click(await screen.findByRole("tab", { name: "Qoidalar" }));
   await userEvent.click(await screen.findByRole("button", { name: "Qoida qo'shish" }));
   const dlg = await screen.findByRole("dialog");
-  expect(within(dlg).getByRole("button", { name: "Saqlash" })).toBeDisabled();                    // nom bo'sh
-  await userEvent.type(within(dlg).getByLabelText("Nomi"), "Shahar ichida 60");
+  expect(within(dlg).getByRole("button", { name: "Saqlash" })).toBeEnabled();                     // nom ixtiyoriy: bo'sh bo'lsa hodisa nomi qo'yiladi
+  await userEvent.type(within(dlg).getByLabelText(/Nomi/), "Shahar ichida 60");
   const lim = within(dlg).getByLabelText(/Tezlik chegarasi/);
   await userEvent.clear(lim); await userEvent.type(lim, "5");
   expect(within(dlg).getByText("20 – 250")).toBeInTheDocument();
@@ -229,12 +229,22 @@ test("yangi qoida: parametr chegarasi tekshiriladi, to'g'ri JSON yuboriladi", as
     params: { speed_limit_kmh: 60, min_duration_s: 10 }, channels: ["web", "telegram"], roles: ["org_admin", "manager", "dispatcher"], vehicle_ids: ["v1"], cooldown_s: 300 });
 });
 
+test("yangi qoida: nom bo'sh qoldirilsa hodisa nomi avtomatik qo'yiladi", async () => {
+  setup("/notifications", NT, ruleRoutes({ "GET /notifications": () => json(page([])), "POST /notification-rules": () => json(RULES[0], 201) }));
+  await userEvent.click(await screen.findByRole("tab", { name: "Qoidalar" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Qoida qo'shish" }));
+  const dlg = await screen.findByRole("dialog");
+  await userEvent.click(within(dlg).getByRole("button", { name: "Saqlash" }));
+  await waitFor(() => expect(sent("POST", "/notification-rules")).toBeTruthy());
+  expect(sent("POST", "/notification-rules")!.body).toMatchObject({ name: "Tezlik chegarasidan oshish", kind: "speed_limit" });
+});
+
 test("geozona qoidasi: geozona filtri parametrga yoziladi", async () => {
   setup("/notifications", NT, ruleRoutes({ "GET /notifications": () => json(page([])), "POST /notification-rules": () => json(RULES[0], 201) }));
   await userEvent.click(await screen.findByRole("tab", { name: "Qoidalar" }));
   await userEvent.click(await screen.findByRole("button", { name: "Qoida qo'shish" }));
   const dlg = await screen.findByRole("dialog");
-  await userEvent.type(within(dlg).getByLabelText("Nomi"), "Ombor kirish");
+  await userEvent.type(within(dlg).getByLabelText(/Nomi/), "Ombor kirish");
   await userEvent.selectOptions(within(dlg).getByLabelText("Hodisa turi"), "geofence_enter");
   await userEvent.click(within(dlg).getByLabelText("Ombor"));
   await userEvent.click(within(dlg).getByRole("button", { name: "Saqlash" }));

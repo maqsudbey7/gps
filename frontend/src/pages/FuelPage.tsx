@@ -32,6 +32,12 @@ function Levels({ vehicleId, from, to, onSetup, canWrite }: { vehicleId: string;
       )}
       {d && d.configured && (
         <div className="space-y-4">
+          {d.overuse && (
+            <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" data-testid="fuel-overuse">
+              <div className="font-semibold">{t("fuel.over.title").replace("{pct}", d.overuse.over_pct.toFixed(0))}</div>
+              <p className="mt-1">{t("fuel.over.body").replace("{km}", d.overuse.distance_km.toFixed(0)).replace("{used}", d.overuse.consumed_l.toFixed(0)).replace("{exp}", d.overuse.expected_l.toFixed(0)).replace("{extra}", d.overuse.extra_l.toFixed(0))}</p>
+              <p className="mt-1 text-xs">{t("fuel.over.hint")}</p>
+            </div>)}
           {!d.calibrated && <p role="note" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{t("fuel.raw_mode")}</p>}
           {d.summary && (
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
@@ -87,6 +93,8 @@ function SensorForm({ vehicleId }: { vehicleId: string }) {
   const [refuel, setRefuel] = useState("8");
   const [drain, setDrain] = useState("10");
   const [rows, setRows] = useState<{ raw: string; l: string }[]>([]);
+  const [norm, setNorm] = useState("");
+  const [overPct, setOverPct] = useState("30");
   const [empty, setEmpty] = useState("");
   const [full, setFull] = useState("");
 
@@ -95,6 +103,7 @@ function SensorForm({ vehicleId }: { vehicleId: string }) {
     if (!q.data) return;
     setSource(s?.source ?? "");
     setCap(s?.tank_capacity_l != null ? String(s.tank_capacity_l) : "");
+    setNorm(s?.norm_l_per_100km != null ? String(s.norm_l_per_100km) : ""); setOverPct(String(s?.overuse_pct ?? 30));
     setSmooth(String(s?.smoothing ?? 5)); setRefuel(String(s?.refuel_min_l ?? 8)); setDrain(String(s?.drain_min_l ?? 10));
     const cal = s?.calibration ?? [];
     setRows(cal.map(([r, l]) => ({ raw: String(r), l: String(l) })));
@@ -105,6 +114,8 @@ function SensorForm({ vehicleId }: { vehicleId: string }) {
   const errs: Record<string, string> = {};
   if (!/^io_\d{1,5}$/.test(source)) errs.source = t("fuel.source_invalid");
   if (capN !== null && (Number.isNaN(capN) || capN <= 0)) errs.cap = ">0";
+  if (norm.trim() !== "" && (Number.isNaN(Number(norm)) || Number(norm) <= 0 || Number(norm) > 500)) errs.norm = ">0";
+  if (Number.isNaN(Number(overPct)) || Number(overPct) < 5 || Number(overPct) > 300) errs.over = "5–300";
   const calErr = validateCal(rows, capN);
   const table: CalRow[] = calErr || rows.length < 2 ? [] : rows.map((r) => [Number(r.raw), Number(r.l)]);
   const det = q.data?.detected_sources.find((x) => x.key === source);
@@ -113,7 +124,8 @@ function SensorForm({ vehicleId }: { vehicleId: string }) {
 
   const save = useMutation({
     mutationFn: () => api(`/fuel/vehicles/${vehicleId}/sensor`, { method: "PUT", body: JSON.stringify({ source, tank_capacity_l: capN, calibration: rows.map((r) => [Number(r.raw), Number(r.l)]),
-      smoothing: Number(smooth), refuel_min_l: Number(refuel), drain_min_l: Number(drain) }) }),
+      smoothing: Number(smooth), refuel_min_l: Number(refuel), drain_min_l: Number(drain),
+      norm_l_per_100km: norm.trim() === "" ? null : Number(norm), overuse_pct: Number(overPct) }) }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["fuel-sensor", vehicleId] }); qc.invalidateQueries({ queryKey: ["fuel-levels"] }); toast(t("fuel.saved")); },
     onError: (e) => toast(e instanceof ApiError ? e.message : t("common.error"), "err"),
   });
@@ -200,6 +212,14 @@ function SensorForm({ vehicleId }: { vehicleId: string }) {
           </details>
         </Step>
 
+        <Step n={4} title={t("fuel.wiz.s4")} hint={t("fuel.wiz.s4h")} done={norm.trim() !== "" && !errs.norm}>
+          <div className="grid max-w-xl gap-3 md:grid-cols-2">
+            <Field label={t("fuel.wiz.norm")} error={errs.norm}><input inputMode="decimal" className={inputCls} disabled={!canWrite} placeholder="25" value={norm} onChange={(e) => setNorm(e.target.value)} /></Field>
+            <Field label={t("fuel.wiz.over")} error={errs.over}><input inputMode="decimal" className={inputCls} disabled={!canWrite} value={overPct} onChange={(e) => setOverPct(e.target.value)} /></Field>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">{t("fuel.wiz.norm_ex")}</p>
+        </Step>
+
         <details className="rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-sm"><summary className="cursor-pointer font-medium text-slate-700">{t("fuel.wiz.adv")}</summary>
           <p className="mt-1 text-xs text-slate-500">{t("fuel.wiz.adv_h")}</p>
           <div className="mt-2 grid gap-3 md:grid-cols-3">
@@ -252,6 +272,19 @@ function FleetSummary({ from, to, onPick }: { from: string; to: string; onPick: 
   );
 }
 
+function FuelHelp() {
+  return (
+    <details className="rounded-2xl border border-brand-100 bg-brand-50/60 p-4 text-sm">
+      <summary className="cursor-pointer font-semibold text-brand-900">{t("fuel.help.title")}</summary>
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
+        {[1, 2, 3, 4].map((n) => (
+          <div key={n} className="rounded-xl bg-white p-3"><div className="font-medium text-slate-800">{t(`fuel.help.h${n}`)}</div><p className="mt-1 text-slate-600">{t(`fuel.help.p${n}`)}</p></div>))}
+      </div>
+      <p className="mt-3 text-xs text-slate-500">{t("fuel.help.note")}</p>
+    </details>
+  );
+}
+
 export default function FuelPage() {
   const { can } = useAuth();
   const today = todayStr();
@@ -273,6 +306,7 @@ export default function FuelPage() {
         <label className="text-sm font-medium">{t("route.to")}<input type="date" className={`${inputCls} w-44`} value={to} min={from} max={today} onChange={(e) => setTo(e.target.value)} /></label>
         <Link to="/reports" className="text-sm text-brand-600 hover:underline">{t("nav.reports")} →</Link>
       </div>
+      <FuelHelp />
       {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
       {!vehicle && !err && <FleetSummary from={from} to={to} onPick={setVehicle} />}
       {vehicle && !err && (

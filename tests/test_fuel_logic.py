@@ -142,3 +142,14 @@ def test_statistical_robustness_over_many_noisy_series():
         _, ev2 = run(filling, window=5)
         missed += 0 if any(e.kind == "refuel" and 22 <= e.liters <= 38 for e in ev2) else 1
     assert false_pos == 0 and missed == 0, (false_pos, missed)
+
+
+def test_overuse_detects_only_real_excess_and_ignores_short_trips():
+    from services.fuel import overuse
+    s = {"l_per_100km": 100.0, "distance_km": 20.0, "consumed_l": 20.0}
+    r = overuse(s, norm=25, pct=30, min_km=10)
+    assert r and round(r["over_pct"]) == 300 and round(r["expected_l"]) == 5 and round(r["extra_l"]) == 15      # 20 km: 20 l ketdi, 5 l bo'lishi kerak edi
+    assert overuse({**s, "l_per_100km": 30.0, "consumed_l": 6.0}, 25, 30, 10) is None                          # +20% < 30%: signal yo'q
+    assert overuse({**s, "distance_km": 3.0}, 25, 30, 10) is None                                              # qisqa masofa: shovqin
+    assert overuse(s, None, 30, 10) is None and overuse(None, 25, 30, 10) is None                              # me'yor yo'q yoki hisob yo'q
+    assert overuse({**s, "l_per_100km": None}, 25, 30, 10) is None

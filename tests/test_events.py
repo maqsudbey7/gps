@@ -764,3 +764,38 @@ async def test_fuel_alerts_skip_uncalibrated_sensor(w):
     p = lambda sec, v: Position(gps_time=NOW - timedelta(minutes=30) + timedelta(seconds=sec), lat=41, lon=69, speed_kmh=0.0, satellites=9, sensors={"io_9": v})  # noqa: E731
     await w.feed(*[p(i * 10, 4000) for i in range(10)], *[p(100 + i * 10, 1000) for i in range(10)])
     assert (await w.engine.run_monitor())["fuel"] == 0 and await w.count(Notification) == 0
+
+
+async def test_fuel_overuse_alert_when_consumption_far_above_norm(w):
+    from models import FuelSensor
+    async with w.sf() as s:
+        s.add(FuelSensor(organization_id=w.seed["org_a"], vehicle_id=w.ids["vehicle"], source="io_9", tank_capacity_l=200,
+                         calibration=[[500, 0], [4500, 200]], smoothing=3, norm_l_per_100km=25.0, overuse_pct=30.0))
+        await s.commit()
+    await w.rule("fuel_overuse", {"min_km": 10})
+    raw = lambda l: round(500 + l / 200 * 4000)  # noqa: E731
+    t0, pts = NOW - timedelta(minutes=100), []
+    for i in range(60):                                               # 30 daqiqa turib (bak 120 l), keyin 20 km harakat va 20 l yo'qotish
+        pts.append(Position(gps_time=t0 + timedelta(seconds=30 * i), lat=41.0, lon=69.0, speed_kmh=0.0, satellites=9, sensors={"io_9": raw(120)}))
+    n = 80
+    for i in range(n):
+        lat = 41.0 + (20 / 111.195) * (i + 1) / n
+        pts.append(Position(gps_time=t0 + timedelta(minutes=30, seconds=30 * i), lat=lat, lon=69.0, speed_kmh=60.0, satellites=9,
+                            sensors={"io_9": raw(120 - 20 * (i + 1) / n)}))
+    for i in range(60):
+        pts.append(Position(gps_time=t0 + timedelta(minutes=70, seconds=30 * i), lat=41.0 + 20 / 111.195, lon=69.0, speed_kmh=0.0, satellites=9, sensors={"io_9": raw(100)}))
+    await w.feed(*pts)
+    assert (await w.engine.run_monitor())["fuel"] == 1
+    n_ = await notifs(w)
+    assert any("me'yordan" in x.title and "ortiq sarflandi" in x.title for x in n_)
+    assert (await w.engine.run_monitor())["fuel"] == 0                # takror yo'q
+
+
+async def test_fuel_overuse_silent_without_norm(w):
+    from models import FuelSensor
+    async with w.sf() as s:
+        s.add(FuelSensor(organization_id=w.seed["org_a"], vehicle_id=w.ids["vehicle"], source="io_9", calibration=[[500, 0], [4500, 200]]))
+        await s.commit()
+    await w.rule("fuel_overuse")
+    await w.feed(Position(gps_time=NOW - timedelta(minutes=10), lat=41, lon=69, speed_kmh=50.0, satellites=9, sensors={"io_9": 2500}))
+    assert (await w.engine.run_monitor())["fuel"] == 0 and await w.count(Notification) == 0

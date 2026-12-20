@@ -57,6 +57,9 @@ function Inbox() {
   );
 }
 
+/** Hodisa nomi: tarjima bo'lsa o'sha, bo'lmasa serverdagi nom. */
+const kindLabel = (kind: string, fallback?: string) => { const v = t(`nt.kind.${kind}`); return v === `nt.kind.${kind}` ? (fallback ?? kind) : v; };
+
 function RuleForm({ rule, kinds, channels, vehicles, geofences, onClose }:
   { rule?: Rule; kinds: RuleKind[]; channels: ChannelInfo["channels"]; vehicles: Vehicle[]; geofences: Geofence[]; onClose: () => void }) {
   const qc = useQueryClient();
@@ -75,7 +78,6 @@ function RuleForm({ rule, kinds, channels, vehicles, geofences, onClose }:
   const toggle = (arr: string[], set: (v: string[]) => void, v: string) => set(arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
   const errors: Record<string, string> = {};
-  if (!name.trim()) errors.name = t("common.required");
   if (meta) for (const [k, s] of Object.entries(meta.params)) {
     const raw = params[k] ?? String(s.default);
     const n = Number(raw);
@@ -90,7 +92,7 @@ function RuleForm({ rule, kinds, channels, vehicles, geofences, onClose }:
       const p: Record<string, unknown> = {};
       if (meta) for (const [k, s] of Object.entries(meta.params)) p[k] = Number(params[k] ?? s.default);
       if (meta?.geofence_filter && gids.length) p.geofence_ids = gids;
-      const body = { name: name.trim(), kind, enabled, params: p, channels: chs, roles, vehicle_ids: vids, cooldown_s: Number(cooldown) };
+      const body = { name: name.trim() || kindLabel(kind, meta?.label), kind, enabled, params: p, channels: chs, roles, vehicle_ids: vids, cooldown_s: Number(cooldown) };
       return rule ? api(`/notification-rules/${rule.id}`, { method: "PATCH", body: JSON.stringify({ ...body, kind: undefined }) })
                   : api("/notification-rules", { method: "POST", body: JSON.stringify(body) });
     },
@@ -101,13 +103,13 @@ function RuleForm({ rule, kinds, channels, vehicles, geofences, onClose }:
   return (
     <Modal title={rule ? t("nt.rule.edit") : t("nt.rule.new")} onClose={onClose}>
       <form noValidate className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (!hasErr) save.mutate(); }}>
-        <Field label={t("nt.rule.name")} error={errors.name}><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label={t("nt.rule.name")} error={errors.name}><input className={inputCls} placeholder={kindLabel(kind, meta?.label)} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label={t("nt.rule.kind")}>
           <select className={inputCls} value={kind} disabled={!!rule} onChange={(e) => { setKind(e.target.value); setParams({}); }}>
-            {kinds.map((k) => <option key={k.kind} value={k.kind} disabled={!k.implemented}>{k.label}{k.implemented ? "" : ` (${t("nt.rule.unsupported")})`}</option>)}
+            {kinds.map((k) => <option key={k.kind} value={k.kind} disabled={!k.implemented}>{kindLabel(k.kind, k.label)}{k.implemented ? "" : ` (${t("nt.rule.unsupported")})`}</option>)}
           </select>
         </Field>
-        {meta?.note && <p className="text-xs text-slate-500">{meta.note}</p>}
+        {t(`nt.kind.${kind}.d`) !== `nt.kind.${kind}.d` && <p className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-900">{t(`nt.kind.${kind}.d`)}</p>}
         {meta && Object.entries(meta.params).map(([k, s]) => (
           <Field key={k} label={`${t(`nt.param.${k}`)} (${s.min}–${s.max})`} error={errors[k]}>
             <input inputMode="decimal" className={inputCls} value={params[k] ?? String(s.default)} onChange={(e) => setParams((p) => ({ ...p, [k]: e.target.value }))} />
@@ -127,6 +129,7 @@ function RuleForm({ rule, kinds, channels, vehicles, geofences, onClose }:
             </label>))}</div>
           {errors.channels && <span role="alert" className="text-xs text-red-600">{errors.channels}</span>}
         </fieldset>
+        <details className="rounded-xl border border-slate-200 p-3"><summary className="cursor-pointer text-sm font-medium text-slate-700">{t("nt.wiz.more")}</summary><div className="mt-3 space-y-3">
         <fieldset><legend className="text-sm font-medium">{t("nt.rule.roles")}</legend>
           <div className="mt-1 flex flex-wrap gap-4">{ROLES.map((r) => (
             <label key={r} className="flex items-center gap-1 text-sm"><input type="checkbox" checked={roles.includes(r)} onChange={() => toggle(roles, setRoles, r)} />{t(`nt.role.${r}`)}</label>))}</div>
@@ -137,6 +140,7 @@ function RuleForm({ rule, kinds, channels, vehicles, geofences, onClose }:
         </fieldset>
         <Field label={t("nt.rule.cooldown")} error={errors.cooldown}><input inputMode="numeric" className={inputCls} value={cooldown} onChange={(e) => setCooldown(e.target.value)} /></Field>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />{t("nt.rule.enabled")}</label>
+        </div></details>
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" className={btnGhost} onClick={onClose}>{t("common.cancel")}</button>
           <button className={btnPrimary} disabled={hasErr || save.isPending}>{t("common.save")}</button>

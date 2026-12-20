@@ -358,7 +358,8 @@ class EventEngine:
     async def _fuel_checks(self, c: Ctx, d: Device, st: dict, plate: str) -> int:
         """Oxirgi 3 soatdagi quyish/kamayish hodisalari (kalibrovka bor transport uchun); har hodisa bir marta."""
         rules = self._matching(c, "fuel_refuel", d.vehicle_id) + self._matching(c, "fuel_drain", d.vehicle_id)
-        if not rules:
+        over_rules = self._matching(c, "fuel_overuse", d.vehicle_id)
+        if not rules and not over_rules:
             return 0
         from models import FuelSensor
         from services import fuel as fuelsvc
@@ -382,6 +383,22 @@ class EventEngine:
             await self._emit(c, kind, d.vehicle_id, e.start, d.last_lat, d.last_lon, title, body,
                              {"liters": round(e.liters, 1), "before": round(e.before, 1), "after": round(e.after, 1)}, rules=matching)
             n += 1
+        for r in over_rules:                                     # me'yordan ortiq sarf (harakat paytida ham yoqilg'i ketishi)
+            if sensor.norm_l_per_100km is None:
+                continue
+            dist = await fuelsvc.distance_between(c.s, d.vehicle_id, c.now - timedelta(hours=3), c.now)
+            res = fuelsvc.overuse(fuelsvc.summarize(a["points"], a["events"], dist) if a["calibrated"] else None,
+                                  sensor.norm_l_per_100km, sensor.overuse_pct, (r.params or {}).get("min_km", 10))
+            key = f"overuse|{c.now.date().isoformat()}|{c.now.hour // 3}"
+            if res and key not in seen:
+                seen.append(key)
+                title = f"{plate}: yoqilg'i me'yordan {res['over_pct']:.0f}% ortiq sarflandi"
+                body = (f"Oxirgi 3 soatda {res['distance_km']:.0f} km yurdi, {res['consumed_l']:.0f} l sarfladi ({res['actual_l100']:.0f} l/100 km). "
+                        f"Me'yor {res['norm_l100']:.0f} l/100 km bo'yicha ~{res['expected_l']:.0f} l bo'lishi kerak edi (ortiqcha ~{res['extra_l']:.0f} l). "
+                        "Sabab: yo'l/yuk/haydash uslubi yoki oqish/o'g'irlik bo'lishi mumkin, tekshiring.")
+                await self._emit(c, "fuel_overuse", d.vehicle_id, c.now, d.last_lat, d.last_lon, title, body,
+                                 {k: round(v, 1) for k, v in res.items()}, rules=[r])
+                n += 1
         st["fuel_seen"] = seen[-30:]
         return n
 
@@ -390,7 +407,7 @@ class EventEngine:
         stats = {"offline": 0, "long_stop": 0, "device_malfunction": 0, "fuel": 0}
         async with self.sf() as s:
             orgs = set((await s.execute(select(NotificationRule.organization_id).where(
-                NotificationRule.enabled.is_(True), NotificationRule.kind.in_(["offline", "long_stop", "device_malfunction", "fuel_refuel", "fuel_drain"])))).scalars())
+                NotificationRule.enabled.is_(True), NotificationRule.kind.in_(["offline", "long_stop", "device_malfunction", "fuel_refuel", "fuel_drain", "fuel_overuse"])))).scalars())
         for org_id in orgs:
             async with self.sf() as s:
                 c = await self._ctx(s, org_id)

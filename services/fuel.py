@@ -172,6 +172,36 @@ async def vehicle_analysis(session: AsyncSession, sensor: FuelSensor, start: dat
     return {"points": pts, "events": events, "calibrated": calibrated, "summary": summarize(pts, events, distance_km) if calibrated else None}
 
 
+def overuse(summary: dict | None, norm: float | None, pct: float, min_km: float) -> dict | None:
+    """Haqiqiy sarf me'yordan `pct`% dan ortiq bo'lsa natija (aks holda None). Masofa `min_km` dan kam bo'lsa baholanmaydi (shovqin).
+    Sarf = (boshlang'ich - oxirgi) + quyilgan - kamaygan: harakat paytida yo'qolgan yoqilg'i ham shunga kiradi (oqish/o'g'irlik ham)."""
+    if not summary or not norm or norm <= 0 or summary.get("l_per_100km") is None or summary["distance_km"] < min_km:
+        return None
+    actual = summary["l_per_100km"]
+    over = (actual / norm - 1) * 100
+    if over <= pct:
+        return None
+    expected = norm * summary["distance_km"] / 100
+    return {"actual_l100": actual, "norm_l100": norm, "over_pct": over, "distance_km": summary["distance_km"],
+            "consumed_l": summary["consumed_l"], "expected_l": expected, "extra_l": summary["consumed_l"] - expected}
+
+
+async def distance_between(session: AsyncSession, vehicle_id: uuid.UUID, start: datetime, end: datetime) -> float:
+    """GPS nuqtalari bo'yicha bosib o'tilgan masofa (km); GPS sakrashlari (>200 km/soat) hisobga olinmaydi."""
+    from gps_gateway.ingest import haversine_km
+    rows = (await session.execute(select(GpsPoint.gps_time, GpsPoint.lat, GpsPoint.lon).where(
+        GpsPoint.vehicle_id == vehicle_id, GpsPoint.gps_time >= start, GpsPoint.gps_time < end).order_by(GpsPoint.gps_time))).all()
+    total, prev = 0.0, None
+    for t, la, lo in rows:
+        if prev is not None:
+            d = haversine_km(prev[1], prev[2], la, lo)
+            dt_h = (t - prev[0]).total_seconds() / 3600
+            if dt_h > 0 and d / dt_h <= 200:
+                total += d
+        prev = (t, la, lo)
+    return total
+
+
 async def detect_sources(session: AsyncSession, vehicle_id: uuid.UUID, days: int = 7, limit: int = 300) -> list[dict]:
     """Oxirgi nuqtalardagi sonli IO kalitlari: foydalanuvchi qaysi biri yoqilg'i datchigi ekanini tanlaydi (biz taxmin qilmaymiz)."""
     since = datetime.now(timezone.utc) - timedelta(days=days)
