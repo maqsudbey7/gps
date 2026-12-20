@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 const TZ = "Asia/Tashkent";
 
 /** DD.MM.YYYY (Asia/Tashkent) */
@@ -20,9 +21,9 @@ export function formatDateTime(d: Date | string | number): string {
 export function formatDuration(totalSeconds: number): string {
   const s = Math.max(0, Math.round(totalSeconds));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
-  if (h > 0) return `${h} s ${String(m).padStart(2, "0")} daq`;
-  if (m > 0) return `${m} daq`;
-  return `${s} soniya`;
+  if (h > 0) return t("time.hm").replace("{h}", String(h)).replace("{m}", String(m).padStart(2, "0"));
+  if (m > 0) return t("time.m").replace("{m}", String(m));
+  return t("time.s").replace("{s}", String(s));
 }
 
 export function formatTime(d: Date | string | number): string {

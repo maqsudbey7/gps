@@ -7,7 +7,7 @@ import { tokens } from "../api/client";
 import { AuthProvider } from "../auth/AuthContext";
 import { ToastProvider } from "../components/ui";
 
-const ALL = ["live.read", "vehicles.read", "vehicles.write", "drivers.read", "drivers.write"];
+const ALL = ["live.read", "vehicles.read", "vehicles.write", "drivers.read", "drivers.write", "devices.write", "fuel.write"];
 const mk = (permissions: string[]) => ({ id: "1", email: "a@x.uz", full_name: "Ali", role_code: "x", organization_id: "o", permissions });
 const veh = (over = {}) => ({ id: "v1", plate_number: "80A123BC", name: null, brand: "Chevrolet", model: "Cobalt", year: 2020, vehicle_type: null,
   vin: null, odometer_km: 1200, status: "active", note: null, archived_at: null, driver_id: null, driver_name: "Valiyev Ali", ...over });
@@ -187,4 +187,28 @@ test("haydovchi smenasi: belgilansa shift yuboriladi, belgilanmasa null", async 
   await userEvent.click(within(dlg).getByRole("button", { name: "Saqlash" }));
   await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
   expect(calls.find((c) => c.method === "POST")!.body).toMatchObject({ shift: { days: [0, 1, 2, 3, 4], from: "08:00", to: "18:00" } });
+});
+
+test("transport qo'shishda IMEI kiritilsa qurilma yaratiladi va biriktiriladi; IMEI noto'g'ri bo'lsa yuborilmaydi", async () => {
+  server(ALL, {
+    "GET /vehicles": () => json(page([])), "POST /vehicles": () => json({ id: "v9" }, 201),
+    "POST /devices": () => json({ id: "dv9" }, 201), "POST /devices/dv9/attach": () => json({}),
+    "PUT /fuel/vehicles/v9/sensor": () => json({}),
+  });
+  mount("/vehicles");
+  await userEvent.click(await screen.findByRole("button", { name: "Qo'shish" }));
+  const dlg = await screen.findByRole("dialog");
+  await userEvent.type(within(dlg).getByLabelText("Davlat raqami"), "01Z999ZZ");
+  await userEvent.type(within(dlg).getByLabelText("IMEI"), "12345");
+  await userEvent.click(within(dlg).getByRole("button", { name: "Saqlash" }));
+  expect(await within(dlg).findByText("IMEI 15 ta raqamdan iborat bo'lishi kerak")).toBeInTheDocument();
+  expect(calls.some((c) => c.method === "POST")).toBe(false);
+  await userEvent.clear(within(dlg).getByLabelText("IMEI"));
+  await userEvent.type(within(dlg).getByLabelText("IMEI"), "356938035643809");
+  await userEvent.type(within(dlg).getByLabelText("Yoqilg'i datchigi manbasi (IO)"), "io_9");
+  await userEvent.click(within(dlg).getByRole("button", { name: "Saqlash" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "PUT" && c.url === "/fuel/vehicles/v9/sensor")).toBe(true));
+  expect(calls.find((c) => c.url === "/devices")!.body).toMatchObject({ imei: "356938035643809", protocol: "teltonika" });
+  expect(calls.find((c) => c.url === "/devices/dv9/attach")!.body).toEqual({ vehicle_id: "v9" });
+  expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({ source: "io_9", calibration: [] });
 });

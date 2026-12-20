@@ -8,7 +8,7 @@ import { Field, QueryState, btnGhost, btnPrimary, inputCls, useToast } from "../
 import { t } from "../i18n";
 import { daysBetween, formatDateTime, todayStr } from "../lib/format";
 import { type CalRow, toLiters, validateCal } from "../lib/fuel";
-import type { FuelLevels, FuelSensorCfg, Page, Vehicle } from "../lib/types";
+import type { FuelLevels, FuelSensorCfg, FuelSummary, Page, Vehicle } from "../lib/types";
 
 type Tab = "levels" | "sensor";
 interface Detected { key: string; last: number; min: number; max: number; count: number }
@@ -172,6 +172,38 @@ function SensorForm({ vehicleId }: { vehicleId: string }) {
   );
 }
 
+function FleetSummary({ from, to, onPick }: { from: string; to: string; onPick: (id: string) => void }) {
+  const q = useQuery({ queryKey: ["fuel-fleet", from, to], queryFn: () => api<FuelSummary>(`/fuel/summary?date_from=${from}&date_to=${to}`) });
+  const d = q.data;
+  return (
+    <QueryState isLoading={q.isLoading} isError={q.isError} empty={false} refetch={q.refetch}>
+      {d && (
+        <section className="space-y-3">
+          <h2 className="font-semibold text-brand-900">{t("fuel.fleet.title")}</h2>
+          {d.available ? (
+            <>
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <Kpi id="f-consumed" label={t("fuel.kpi.consumed")} value={l1(d.totals.consumed_l)} />
+                <Kpi id="f-refueled" label={t("fuel.kpi.refueled")} value={l1(d.totals.refueled_l)} />
+                <Kpi id="f-drained" label={t("fuel.kpi.drained")} value={l1(d.totals.drained_l)} />
+                <Kpi id="f-l100" label={t("fuel.kpi.l100")} value={d.totals.l_per_100km == null ? "—" : d.totals.l_per_100km.toFixed(1)} />
+              </div>
+              <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full text-left text-sm">
+                <thead><tr>{["fuel.fleet.vehicle", "fuel.kpi.start", "fuel.kpi.end", "fuel.kpi.refueled", "fuel.kpi.drained", "fuel.kpi.consumed", "fuel.kpi.distance", "fuel.kpi.l100"].map((h) => <th key={h}>{t(h)}</th>)}</tr></thead>
+                <tbody>{d.vehicles.map((r) => (
+                  <tr key={r.vehicle_id} className="cursor-pointer border-t border-slate-100" onClick={() => onPick(r.vehicle_id)}>
+                    <td className="px-3 py-2 font-medium text-brand-600">{r.plate_number}</td><td className="px-3 py-2">{l1(r.start_l)}</td><td className="px-3 py-2">{l1(r.end_l)}</td>
+                    <td className="px-3 py-2">{l1(r.refueled_l)}</td><td className="px-3 py-2">{l1(r.drained_l)}</td><td className="px-3 py-2">{l1(r.consumed_l)}</td>
+                    <td className="px-3 py-2">{l1(r.distance_km, "km")}</td><td className="px-3 py-2">{r.l_per_100km == null ? "—" : r.l_per_100km.toFixed(1)}</td></tr>))}</tbody></table></div>
+              <p className="text-xs text-slate-500">{t("fuel.fleet.pick_hint")}</p>
+            </>
+          ) : <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-slate-600">{t("fuel.fleet.none")}</p>}
+          {d.uncalibrated.length > 0 && <p className="text-sm text-amber-800">{t("fuel.fleet.uncal")}: {d.uncalibrated.join(", ")}</p>}
+        </section>)}
+    </QueryState>
+  );
+}
+
 export default function FuelPage() {
   const { can } = useAuth();
   const today = todayStr();
@@ -194,6 +226,7 @@ export default function FuelPage() {
         <Link to="/reports" className="text-sm text-brand-600 hover:underline">{t("nav.reports")} →</Link>
       </div>
       {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+      {!vehicle && !err && <FleetSummary from={from} to={to} onPick={setVehicle} />}
       {vehicle && !err && (
         <>
           <div role="tablist" className="flex gap-2 border-b border-slate-200">

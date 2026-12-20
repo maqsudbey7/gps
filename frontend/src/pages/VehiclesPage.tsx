@@ -28,6 +28,14 @@ type Form = z.infer<typeof schema>;
 function VehicleForm({ vehicle, onClose }: { vehicle?: Vehicle; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
+  const { can } = useAuth();
+  const withDevice = !vehicle && can("devices.write");
+  const [imei, setImei] = useState("");
+  const [protocol, setProtocol] = useState("teltonika");
+  const [fuelIo, setFuelIo] = useState("");
+  const imeiClean = imei.replace(/\s+/g, "");
+  const imeiErr = withDevice && imeiClean !== "" && !/^\d{15}$/.test(imeiClean) ? t("dev.imei_invalid") : undefined;
+  const ioErr = fuelIo.trim() !== "" && !/^io_\d{1,5}$/.test(fuelIo.trim()) ? t("fuel.source_invalid") : undefined;
   const { register, handleSubmit, formState: { errors } } = useForm<Form>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -37,21 +45,35 @@ function VehicleForm({ vehicle, onClose }: { vehicle?: Vehicle; onClose: () => v
     },
   });
   const save = useMutation({
-    mutationFn: (v: Form) => {
+    mutationFn: async (v: Form) => {
       const body = {
         plate_number: v.plate_number, name: nullIfEmpty(v.name), brand: nullIfEmpty(v.brand), model: nullIfEmpty(v.model),
         vehicle_type: nullIfEmpty(v.vehicle_type), year: numOrNull(v.year), vin: nullIfEmpty(v.vin),
         odometer_km: numOrNull(v.odometer_km), fuel_type: nullIfEmpty(v.fuel_type), tank_capacity_l: numOrNull(v.tank_capacity_l), status: v.status, note: nullIfEmpty(v.note),
       };
-      return vehicle ? api(`/vehicles/${vehicle.id}`, { method: "PATCH", body: JSON.stringify(body) })
-                     : api("/vehicles", { method: "POST", body: JSON.stringify(body) });
+      if (vehicle) return api(`/vehicles/${vehicle.id}`, { method: "PATCH", body: JSON.stringify(body) });
+      const created = await api<{ id: string }>("/vehicles", { method: "POST", body: JSON.stringify(body) });
+      // Ixtiyoriy: qurilma (IMEI) va yoqilg'i datchigi bir qadamda
+      try {
+        if (withDevice && imeiClean) {
+          const dev = await api<{ id: string }>("/devices", { method: "POST", body: JSON.stringify({ imei: imeiClean, protocol }) });
+          await api(`/devices/${dev.id}/attach`, { method: "POST", body: JSON.stringify({ vehicle_id: created.id }) });
+          if (fuelIo.trim() && can("fuel.write")) {
+            await api(`/fuel/vehicles/${created.id}/sensor`, { method: "PUT", body: JSON.stringify({ source: fuelIo.trim(), tank_capacity_l: numOrNull(v.tank_capacity_l), calibration: [] }) });
+          }
+        }
+      } catch (e) {
+        qc.invalidateQueries({ queryKey: ["vehicles"] });
+        throw new ApiError(0, `${t("v.device_failed")}: ${e instanceof ApiError ? e.message : t("common.error")}`);
+      }
+      return created;
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["vehicles"] }); qc.invalidateQueries({ queryKey: ["vehicle"] }); toast(t("common.saved")); onClose(); },
     onError: (e) => toast(e instanceof ApiError ? e.message : t("common.error"), "err"),
   });
   return (
     <Modal title={vehicle ? t("v.edit") : t("v.new")} onClose={onClose}>
-      <form onSubmit={handleSubmit((v) => save.mutate(v))} noValidate className="grid grid-cols-2 gap-3">
+      <form onSubmit={handleSubmit((v) => { if (!imeiErr && !ioErr) save.mutate(v); })} noValidate className="grid grid-cols-2 gap-3">
         <div className="col-span-2"><Field label={t("v.plate")} error={errors.plate_number?.message}><input className={inputCls} {...register("plate_number")} /></Field></div>
         <Field label={t("v.brand")}><input className={inputCls} {...register("brand")} /></Field>
         <Field label={t("v.model")}><input className={inputCls} {...register("model")} /></Field>
@@ -72,6 +94,20 @@ function VehicleForm({ vehicle, onClose }: { vehicle?: Vehicle; onClose: () => v
             {["active", "maintenance", "inactive"].map((s) => <option key={s} value={s}>{t(`status.${s}`)}</option>)}
           </select>
         </Field>
+        {withDevice && (
+          <>
+            <h3 className="col-span-2 mt-1 flex items-center gap-2 border-t border-slate-100 pt-3 text-sm font-semibold text-brand-900"><Icon name="devices" size={16} />{t("v.sec.device")}</h3>
+            <p className="col-span-2 -mt-2 text-xs text-slate-500">{t("v.device_hint")}</p>
+            <Field label={t("dev.imei")} error={imeiErr}><input inputMode="numeric" className={inputCls} value={imei} onChange={(e) => setImei(e.target.value)} /></Field>
+            <Field label={t("dev.protocol")}>
+              <select className={inputCls} value={protocol} onChange={(e) => setProtocol(e.target.value)}>
+                {["teltonika", "concox", "queclink", "sinotrack"].map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
+            </Field>
+            {can("fuel.write") && <div className="col-span-2"><Field label={t("v.fuel_io")} error={ioErr}><input className={inputCls} placeholder="io_9" value={fuelIo} onChange={(e) => setFuelIo(e.target.value)} /></Field>
+              <p className="mt-1 text-xs text-slate-500">{t("v.fuel_io_hint")}</p></div>}
+          </>
+        )}
         <div className="col-span-2"><Field label={t("common.note")}><textarea rows={2} className={inputCls} {...register("note")} /></Field></div>
         <div className="col-span-2 flex justify-end gap-2 pt-2">
           <button type="button" className={btnGhost} onClick={onClose}>{t("common.cancel")}</button>

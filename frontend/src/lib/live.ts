@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 export type LiveStatus = "online" | "stale" | "offline";
 
 export interface LiveVehicle {
@@ -43,12 +44,12 @@ export function ago(iso: string | null, now: number): string {
   const age = ageMs(iso, now);
   if (age === null) return "—";
   const s = Math.max(0, Math.floor(age / 1000));
-  if (s < 60) return `${s} soniya oldin`;
+  if (s < 60) return t("time.s_ago").replace("{n}", String(s));
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m} daqiqa oldin`;
+  if (m < 60) return t("time.m_ago").replace("{n}", String(m));
   const h = Math.floor(m / 60);
-  if (h < 48) return `${h} soat oldin`;
-  return `${Math.floor(h / 24)} kun oldin`;
+  if (h < 48) return t("time.h_ago").replace("{n}", String(h));
+  return t("time.d_ago").replace("{n}", String(Math.floor(h / 24)));
 }
 
 export const STATUS_COLOR: Record<LiveStatus, string> = { online: "#16a34a", stale: "#d97706", offline: "#64748b" };

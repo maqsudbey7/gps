@@ -81,7 +81,7 @@ function Detail({ v, now, onClose }: { v: LiveVehicle; now: number; onClose: () 
       <dl className="divide-y divide-slate-100">
         {row("live.detail.status", `${statusLabel(v.status)}${v.status === "online" ? ` · ${v.moving ? t("live.moving") : t("live.stopped")}` : ""}`, "live")}
         {row("live.detail.driver", v.driver_name ?? "—", "user")}
-        {row("live.detail.speed", v.speed_kmh != null && v.status === "online" ? `${Math.round(v.speed_kmh)} km/soat` : "—", "speed")}
+        {row("live.detail.speed", v.speed_kmh != null && v.status === "online" ? `${Math.round(v.speed_kmh)} ${t("unit.kmh")}` : "—", "speed")}
         {row("live.detail.heading", v.heading != null ? `${Math.round(v.heading)}°` : "—", "compass")}
         {row("live.detail.ignition", ign, "key")}
         {row("live.detail.coords", v.lat != null && v.lon != null ? `${v.lat.toFixed(5)}, ${v.lon.toFixed(5)}` : t("live.no_position"), "pin")}
@@ -149,7 +149,7 @@ export default function LivePage() {
                   <span className="block truncate text-sm font-medium">{v.plate_number}</span>
                   <span className="block truncate text-xs text-slate-500">{v.driver_name ?? v.name ?? "—"}</span>
                 </span>
-                <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${v.status === "online" ? "bg-green-50 text-green-700" : "bg-slate-100 text-slate-600"}`}>{v.status === "online" && v.speed_kmh != null ? `${Math.round(v.speed_kmh)} km/soat` : statusLabel(v.status)}</span>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${v.status === "online" ? "bg-green-50 text-green-700" : "bg-slate-100 text-slate-600"}`}>{v.status === "online" && v.speed_kmh != null ? `${Math.round(v.speed_kmh)} ${t("unit.kmh")}` : statusLabel(v.status)}</span>
               </button>
             </li>
           ))}

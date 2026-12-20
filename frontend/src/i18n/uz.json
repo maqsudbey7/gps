@@ -521,5 +521,22 @@
   "fuel.type.electric": "Elektr",
   "fuel.type.hybrid": "Gibrid",
   "app.tagline": "GPS monitoring va transport boshqaruvi",
-  "lang.label": "Til"
+  "lang.label": "Til",
+  "time.s_ago": "{n} soniya oldin",
+  "time.m_ago": "{n} daqiqa oldin",
+  "time.h_ago": "{n} soat oldin",
+  "time.d_ago": "{n} kun oldin",
+  "time.hm": "{h} s {m} daq",
+  "time.m": "{m} daq",
+  "time.s": "{s} soniya",
+  "v.sec.device": "GPS qurilma",
+  "v.device_hint": "Ixtiyoriy: IMEI kiritsangiz qurilma yaratiladi va shu transportga biriktiriladi.",
+  "v.device_failed": "Transport saqlandi, lekin qurilma/datchik qo'shilmadi",
+  "v.fuel_io": "Yoqilg'i datchigi manbasi (IO)",
+  "v.fuel_io_hint": "Qaysi IO yoqilg'i datchigi ekanini qurilma ma'lumot yuborgach Yoqilg'i bo'limida ko'rasiz; kalibrovka jadvalini ham o'sha yerda kiritasiz.",
+  "fuel.fleet.title": "Barcha transport bo'yicha",
+  "fuel.fleet.vehicle": "Transport",
+  "fuel.fleet.none": "Yoqilg'i datchigi sozlangan transport yo'q. Transport tanlab, \"Datchik va kalibrovka\" bo'limida sozlang.",
+  "fuel.fleet.uncal": "Kalibrovkasi yo'q (hisobga olinmadi)",
+  "fuel.fleet.pick_hint": "Batafsil grafik uchun transport tanlang"
 }
