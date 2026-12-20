@@ -1,12 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { t } from "../i18n";
+import Icon, { type IconName } from "../components/Icon";
 
 export interface Dashboard {
   vehicles_total: number; vehicles_moving: number; vehicles_stopped: number; vehicles_offline: number;
   devices_total: number; devices_online: number; devices_stale: number; devices_offline: number; devices_unattached: number;
   distance_today_km: number | null; trips_today: number | null; speed_violations_today: number | null; new_alerts: number | null;
 }
+
+const ICONS: Record<string, [IconName, string]> = {"vehicles_total": ["vehicles", "bg-brand-50 text-brand-600"], "vehicles_moving": ["speed", "bg-green-50 text-green-600"], "vehicles_stopped": ["clock", "bg-amber-50 text-amber-600"], "vehicles_offline": ["close", "bg-slate-100 text-slate-500"], "devices_stale": ["satellite", "bg-amber-50 text-amber-600"], "devices_unattached": ["devices", "bg-slate-100 text-slate-500"], "distance_today_km": ["routes", "bg-brand-50 text-brand-600"], "trips_today": ["trips", "bg-brand-50 text-brand-600"], "speed_violations_today": ["speed", "bg-red-50 text-red-600"], "new_alerts": ["bell", "bg-red-50 text-red-600"]};
 
 const CARDS: { key: keyof Dashboard; label: string }[] = [
   { key: "vehicles_total", label: "dash.vehicles_total" },
@@ -40,8 +43,9 @@ export default function DashboardPage() {
         {CARDS.map(({ key, label }) => {
           const v = q.data?.[key];
           return (
-            <div key={key} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" data-testid={`card-${key}`}>
-              <div className="text-sm text-slate-500">{t(label)}</div>
+            <div key={key} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-shadow hover:shadow-md" data-testid={`card-${key}`}>
+              <div className="flex items-center justify-between text-sm text-slate-500"><span>{t(label)}</span>
+                <span className={`grid h-9 w-9 place-items-center rounded-xl ${ICONS[key][1]}`}><Icon name={ICONS[key][0]} /></span></div>
               {q.isLoading ? (
                 <div className="mt-2 h-8 w-16 animate-pulse rounded bg-slate-200" data-testid="skeleton" />
               ) : v === null ? (

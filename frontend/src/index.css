@@ -7,3 +7,16 @@
   --color-brand-900: #0f2557;
 }
 body { @apply bg-slate-50 text-slate-800 antialiased; }
+
+/* Umumiy yangi ko'rinish: barcha sahifalarga bir xil qo'llanadi */
+body { font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif; }
+main h1 { @apply text-2xl font-bold tracking-tight text-brand-900; }
+main h2 { @apply tracking-tight; }
+main .rounded-xl.border, main .rounded-2xl.border { @apply shadow-sm; }
+main table thead { @apply bg-slate-50 text-xs uppercase tracking-wide text-slate-500; }
+main table tbody tr { @apply transition-colors; }
+main table tbody tr:hover { @apply bg-slate-50; }
+main table th { @apply px-3 py-2.5 font-semibold; }
+main button:focus-visible, main a:focus-visible, main select:focus-visible { @apply outline-2 outline-offset-2 outline-brand-500; }
+main select { @apply bg-white; }
+@media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }

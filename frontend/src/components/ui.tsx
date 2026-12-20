@@ -2,8 +2,8 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 import { t } from "../i18n";
 
 export const inputCls = "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100";
-export const btnPrimary = "rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-500 disabled:opacity-60";
-export const btnGhost = "rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50";
+export const btnPrimary = "rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-brand-500 disabled:opacity-60";
+export const btnGhost = "rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm transition-colors hover:bg-slate-100 disabled:opacity-50";
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
@@ -47,7 +47,7 @@ export function Pagination({ page, pageSize, total, onPage }: { page: number; pa
 
 export function StatusBadge({ status }: { status: string }) {
   const color = status === "active" ? "bg-green-100 text-green-700" : status === "maintenance" || status === "on_leave" ? "bg-amber-100 text-amber-700" : "bg-slate-200 text-slate-600";
-  return <span className={`rounded-full px-2 py-0.5 text-xs ${color}`}>{t(`status.${status}`)}</span>;
+  return <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${color}`}>{t(`status.${status}`)}</span>;
 }
 
 export function QueryState({ isLoading, isError, empty, refetch, children }:
