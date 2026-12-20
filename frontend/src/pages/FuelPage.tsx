@@ -63,6 +63,18 @@ function Levels({ vehicleId, from, to, onSetup, canWrite }: { vehicleId: string;
   );
 }
 
+function Step({ n, title, hint, done, children }: { n: number; title: string; hint?: string; done?: boolean; children: React.ReactNode }) {
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="mb-3 flex items-start gap-3">
+        <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-semibold ${done ? "bg-green-100 text-green-700" : "bg-brand-50 text-brand-600"}`}>{done ? "✓" : n}</span>
+        <div><h2 className="font-semibold text-brand-900">{title}</h2>{hint && <p className="mt-0.5 text-sm text-slate-500">{hint}</p>}</div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
 function SensorForm({ vehicleId }: { vehicleId: string }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -75,7 +87,8 @@ function SensorForm({ vehicleId }: { vehicleId: string }) {
   const [refuel, setRefuel] = useState("8");
   const [drain, setDrain] = useState("10");
   const [rows, setRows] = useState<{ raw: string; l: string }[]>([]);
-  const [quick, setQuick] = useState({ empty: "", full: "" });
+  const [empty, setEmpty] = useState("");
+  const [full, setFull] = useState("");
 
   useEffect(() => {
     const s = q.data?.sensor;
@@ -83,7 +96,9 @@ function SensorForm({ vehicleId }: { vehicleId: string }) {
     setSource(s?.source ?? "");
     setCap(s?.tank_capacity_l != null ? String(s.tank_capacity_l) : "");
     setSmooth(String(s?.smoothing ?? 5)); setRefuel(String(s?.refuel_min_l ?? 8)); setDrain(String(s?.drain_min_l ?? 10));
-    setRows((s?.calibration ?? []).map(([r, l]) => ({ raw: String(r), l: String(l) })));
+    const cal = s?.calibration ?? [];
+    setRows(cal.map(([r, l]) => ({ raw: String(r), l: String(l) })));
+    if (cal.length === 2 && cal[0][1] === 0) { setEmpty(String(cal[0][0])); setFull(String(cal[1][0])); }
   }, [q.data]);
 
   const capN = cap.trim() === "" ? null : Number(cap);
@@ -93,7 +108,8 @@ function SensorForm({ vehicleId }: { vehicleId: string }) {
   const calErr = validateCal(rows, capN);
   const table: CalRow[] = calErr || rows.length < 2 ? [] : rows.map((r) => [Number(r.raw), Number(r.l)]);
   const det = q.data?.detected_sources.find((x) => x.key === source);
-  const preview = det ? toLiters(det.last, table) : null;
+  const liters = det ? toLiters(det.last, table) : null;
+  const pct = liters != null && capN ? Math.max(0, Math.min(100, (liters / capN) * 100)) : null;
 
   const save = useMutation({
     mutationFn: () => api(`/fuel/vehicles/${vehicleId}/sensor`, { method: "PUT", body: JSON.stringify({ source, tank_capacity_l: capN, calibration: rows.map((r) => [Number(r.raw), Number(r.l)]),
@@ -106,64 +122,96 @@ function SensorForm({ vehicleId }: { vehicleId: string }) {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["fuel-sensor", vehicleId] }); qc.invalidateQueries({ queryKey: ["fuel-levels"] }); toast(t("common.saved")); },
   });
   const setRow = (i: number, k: "raw" | "l", v: string) => setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
-  const applyQuick = () => {
-    const e = Number(quick.empty), f = Number(quick.full);
-    if (capN && !Number.isNaN(e) && !Number.isNaN(f) && quick.empty !== "" && quick.full !== "") setRows([{ raw: String(e), l: "0" }, { raw: String(f), l: String(capN) }]);
-  };
+  // "Bo'sh" va "to'la" qiymatlari to'ldirilgach jadval o'zi tuziladi
+  const quickOk = capN != null && capN > 0 && empty.trim() !== "" && full.trim() !== "" && !Number.isNaN(Number(empty)) && !Number.isNaN(Number(full)) && Number(empty) !== Number(full);
+  const buildTable = () => setRows([{ raw: empty.trim(), l: "0" }, { raw: full.trim(), l: String(capN) }]);
   const hasErr = Object.keys(errs).length > 0 || !!calErr;
+  const sourceDone = !errs.source && source !== "";
+  const calibrated = table.length >= 2;
 
   return (
     <QueryState isLoading={q.isLoading} isError={q.isError} empty={false} refetch={q.refetch}>
       <form noValidate className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!hasErr) save.mutate(); }}>
-        <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-          <h2 className="font-semibold text-brand-900">{t("fuel.sensor.detected")}</h2>
-          {q.data?.detected_sources.length ? (
-            <div className="flex flex-wrap gap-2">{q.data.detected_sources.map((s) => (
-              <button type="button" key={s.key} disabled={!canWrite} onClick={() => setSource(s.key)} aria-pressed={source === s.key}
-                className={`rounded-lg border px-3 py-1 text-left text-xs ${source === s.key ? "border-brand-600 bg-brand-50" : "border-slate-300 hover:bg-slate-100"}`}>
-                <b>{s.key}</b><br />{s.last} <span className="text-slate-500">({s.min}–{s.max})</span></button>))}</div>
-          ) : <p className="text-sm text-slate-500">{t("fuel.sensor.none_detected")}</p>}
-          <div className="grid gap-3 md:grid-cols-4">
-            <Field label={`${t("fuel.sensor.source")} — ${t("fuel.sensor.manual")}`} error={errs.source}><input className={inputCls} disabled={!canWrite} value={source} onChange={(e) => setSource(e.target.value.trim())} /></Field>
-            <Field label={t("fuel.sensor.capacity")} error={errs.cap}><input inputMode="decimal" className={inputCls} disabled={!canWrite} value={cap} onChange={(e) => setCap(e.target.value)} /></Field>
-            <Field label={t("fuel.sensor.smoothing")}><input inputMode="numeric" className={inputCls} disabled={!canWrite} value={smooth} onChange={(e) => setSmooth(e.target.value)} /></Field>
-            <div className="grid grid-cols-2 gap-2">
-              <Field label={t("fuel.sensor.refuel_min")}><input inputMode="decimal" className={inputCls} disabled={!canWrite} value={refuel} onChange={(e) => setRefuel(e.target.value)} /></Field>
-              <Field label={t("fuel.sensor.drain_min")}><input inputMode="decimal" className={inputCls} disabled={!canWrite} value={drain} onChange={(e) => setDrain(e.target.value)} /></Field>
-            </div>
-          </div>
-        </section>
+        <div className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm ${q.data?.configured && calibrated ? "bg-green-50 text-green-800" : "bg-amber-50 text-amber-800"}`}>
+          <span className="font-semibold">{q.data?.configured && calibrated ? t("fuel.wiz.ready") : t("fuel.wiz.todo")}</span>
+          <span className="text-xs opacity-80">{t("fuel.wiz.intro")}</span>
+        </div>
 
-        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-          <h2 className="font-semibold text-brand-900">{t("fuel.cal.title")}</h2>
-          <p className="text-xs text-slate-500">{t("fuel.cal.hint")}</p>
-          {canWrite && (
-            <div className="flex flex-wrap items-end gap-2 rounded-lg bg-slate-50 p-2">
-              <span className="text-sm font-medium">{t("fuel.cal.quick")}</span>
-              <input aria-label={t("fuel.cal.empty_raw")} placeholder={t("fuel.cal.empty_raw")} className={`${inputCls} !mt-0 w-40`} value={quick.empty} onChange={(e) => setQuick((q2) => ({ ...q2, empty: e.target.value }))} />
-              <input aria-label={t("fuel.cal.full_raw")} placeholder={t("fuel.cal.full_raw")} className={`${inputCls} !mt-0 w-40`} value={quick.full} onChange={(e) => setQuick((q2) => ({ ...q2, full: e.target.value }))} />
-              <button type="button" className={btnGhost} onClick={applyQuick}>{t("fuel.cal.apply")}</button>
-            </div>
-          )}
-          <table className="w-full max-w-md text-sm" aria-label={t("fuel.cal.title")}>
-            <thead className="text-left text-slate-500"><tr><th className="py-1 font-medium">{t("fuel.cal.raw")}</th><th className="py-1 font-medium">{t("fuel.cal.liters")}</th><th /></tr></thead>
-            <tbody>{rows.map((r, i) => (
-              <tr key={i}>
-                <td className="pr-2"><input aria-label={`${t("fuel.cal.raw")} ${i + 1}`} inputMode="decimal" className={inputCls} disabled={!canWrite} value={r.raw} onChange={(e) => setRow(i, "raw", e.target.value)} /></td>
-                <td className="pr-2"><input aria-label={`${t("fuel.cal.liters")} ${i + 1}`} inputMode="decimal" className={inputCls} disabled={!canWrite} value={r.l} onChange={(e) => setRow(i, "l", e.target.value)} /></td>
-                <td>{canWrite && <button type="button" className={btnGhost} aria-label={`${t("fuel.cal.remove")} ${i + 1}`} onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>✕</button>}</td>
-              </tr>))}</tbody>
-          </table>
-          {canWrite && <button type="button" className={btnGhost} onClick={() => setRows((r) => [...r, { raw: "", l: "" }])}>{t("fuel.cal.add")}</button>}
-          {calErr && <p role="alert" className="text-sm text-red-600">{t(calErr)}</p>}
-          {det && (
-            <p className="text-sm" data-testid="fuel-preview">{t("fuel.cal.preview")}: {det.last} → <b>{preview == null ? (table.length ? t("fuel.cal.out_of_range") : "—") : `${preview.toFixed(1)} l`}</b></p>
-          )}
-        </section>
+        <Step n={1} title={t("fuel.wiz.s1")} hint={t("fuel.wiz.s1h")} done={sourceDone}>
+          {q.data?.detected_sources.length ? (
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{q.data.detected_sources.map((s) => (
+              <button type="button" key={s.key} disabled={!canWrite} onClick={() => setSource(s.key)} aria-pressed={source === s.key}
+                className={`rounded-xl border p-3 text-left transition-colors ${source === s.key ? "border-brand-600 bg-brand-50 ring-2 ring-brand-100" : "border-slate-200 hover:border-brand-500 hover:bg-slate-50"}`}>
+                <div className="flex items-center justify-between"><b className="font-mono text-sm">{s.key}</b>{source === s.key && <span className="text-brand-600">✓</span>}</div>
+                <div className="mt-1 text-lg font-semibold text-slate-800">{s.last}</div>
+                <div className="text-xs text-slate-500">{t("fuel.wiz.range")}: {s.min} – {s.max}</div>
+              </button>))}</div>
+          ) : <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{t("fuel.wiz.none")}</p>}
+          <details className="mt-3 text-sm"><summary className="cursor-pointer text-brand-600">{t("fuel.wiz.manual")}</summary>
+            <div className="mt-2 max-w-xs"><Field label={t("fuel.sensor.source")} error={errs.source}><input className={inputCls} disabled={!canWrite} placeholder="io_9" value={source} onChange={(e) => setSource(e.target.value.trim())} /></Field></div></details>
+        </Step>
+
+        <Step n={2} title={t("fuel.wiz.s2")} hint={t("fuel.wiz.s2h")} done={capN != null && !errs.cap}>
+          <div className="flex max-w-xs items-center gap-2">
+            <input inputMode="decimal" aria-label={t("fuel.sensor.capacity")} className={inputCls} disabled={!canWrite} placeholder="200" value={cap} onChange={(e) => setCap(e.target.value)} />
+            <span className="mt-1 text-slate-500">l</span>
+          </div>
+          {errs.cap && <span role="alert" className="text-xs text-red-600">{errs.cap}</span>}
+        </Step>
+
+        <Step n={3} title={t("fuel.wiz.s3")} hint={t("fuel.wiz.s3h")} done={calibrated}>
+          <div className="grid gap-3 md:grid-cols-2">
+            {([["empty", empty, setEmpty, "fuel.wiz.empty", "fuel.wiz.empty_h"], ["full", full, setFull, "fuel.wiz.full", "fuel.wiz.full_h"]] as const).map(([k, v, set, label, hint]) => (
+              <div key={k} className="rounded-xl bg-slate-50 p-3">
+                <div className="font-medium text-slate-800">{t(label)}</div>
+                <p className="text-xs text-slate-500">{t(hint)}</p>
+                <div className="mt-2 flex items-center gap-2">
+                  <input inputMode="decimal" aria-label={t(label)} className={`${inputCls} !mt-0`} disabled={!canWrite} placeholder={t("fuel.cal.raw")} value={v} onChange={(e) => set(e.target.value)} />
+                  {det && canWrite && <button type="button" className={`${btnGhost} whitespace-nowrap`} onClick={() => set(String(det.last))}>{t("fuel.wiz.take")} ({det.last})</button>}
+                </div>
+              </div>))}
+          </div>
+          {canWrite && <button type="button" className={`${btnPrimary} mt-3`} disabled={!quickOk} onClick={buildTable}>{t("fuel.wiz.build")}</button>}
+          {!capN && <p className="mt-2 text-xs text-amber-700">{t("fuel.wiz.need_cap")}</p>}
+          {calErr && <p role="alert" className="mt-2 text-sm text-red-600">{t(calErr)}</p>}
+
+          {det && calibrated && (
+            <div className="mt-4 rounded-xl border border-brand-100 bg-brand-50 p-4" data-testid="fuel-preview">
+              <div className="text-sm text-slate-600">{t("fuel.wiz.now")} <span className="font-mono">({source} = {det.last})</span></div>
+              {liters != null ? (<>
+                <div className="mt-1 text-2xl font-bold text-brand-900">{liters.toFixed(1)} l{pct != null && <span className="ml-2 text-base font-medium text-slate-500">{pct.toFixed(0)}%</span>}</div>
+                {pct != null && <div className="mt-2 h-3 overflow-hidden rounded-full bg-white"><div className="h-full rounded-full bg-brand-600 transition-all" style={{ width: `${pct}%` }} /></div>}
+                <p className="mt-2 text-xs text-slate-500">{t("fuel.wiz.check")}</p>
+              </>) : <p className="mt-1 text-sm text-amber-700">{t("fuel.cal.out_of_range")}</p>}
+            </div>)}
+
+          <details className="mt-4 text-sm"><summary className="cursor-pointer text-brand-600">{t("fuel.wiz.table")}</summary>
+            <p className="mt-2 text-xs text-slate-500">{t("fuel.cal.hint")}</p>
+            <table className="mt-2 w-full max-w-md text-sm" aria-label={t("fuel.cal.title")}>
+              <thead className="text-left text-slate-500"><tr><th className="py-1 font-medium">{t("fuel.cal.raw")}</th><th className="py-1 font-medium">{t("fuel.cal.liters")}</th><th /></tr></thead>
+              <tbody>{rows.map((r, i) => (
+                <tr key={i}>
+                  <td className="pr-2"><input aria-label={`${t("fuel.cal.raw")} ${i + 1}`} inputMode="decimal" className={inputCls} disabled={!canWrite} value={r.raw} onChange={(e) => setRow(i, "raw", e.target.value)} /></td>
+                  <td className="pr-2"><input aria-label={`${t("fuel.cal.liters")} ${i + 1}`} inputMode="decimal" className={inputCls} disabled={!canWrite} value={r.l} onChange={(e) => setRow(i, "l", e.target.value)} /></td>
+                  <td>{canWrite && <button type="button" className={btnGhost} aria-label={`${t("fuel.cal.remove")} ${i + 1}`} onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>✕</button>}</td>
+                </tr>))}</tbody>
+            </table>
+            {canWrite && <button type="button" className={`${btnGhost} mt-2`} onClick={() => setRows((r) => [...r, { raw: "", l: "" }])}>{t("fuel.cal.add")}</button>}
+          </details>
+        </Step>
+
+        <details className="rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-sm"><summary className="cursor-pointer font-medium text-slate-700">{t("fuel.wiz.adv")}</summary>
+          <p className="mt-1 text-xs text-slate-500">{t("fuel.wiz.adv_h")}</p>
+          <div className="mt-2 grid gap-3 md:grid-cols-3">
+            <Field label={t("fuel.sensor.smoothing")}><input inputMode="numeric" className={inputCls} disabled={!canWrite} value={smooth} onChange={(e) => setSmooth(e.target.value)} /></Field>
+            <Field label={t("fuel.sensor.refuel_min")}><input inputMode="decimal" className={inputCls} disabled={!canWrite} value={refuel} onChange={(e) => setRefuel(e.target.value)} /></Field>
+            <Field label={t("fuel.sensor.drain_min")}><input inputMode="decimal" className={inputCls} disabled={!canWrite} value={drain} onChange={(e) => setDrain(e.target.value)} /></Field>
+          </div>
+        </details>
 
         {canWrite && (
-          <div className="flex gap-2">
-            <button className={btnPrimary} disabled={hasErr || save.isPending}>{t("common.save")}</button>
+          <div className="sticky bottom-3 flex gap-2 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur">
+            <button className={btnPrimary} disabled={hasErr || save.isPending}>{save.isPending ? t("common.saving") : t("common.save")}</button>
             {q.data?.configured && <button type="button" className={btnGhost} onClick={() => confirm(t("fuel.delete_confirm")) && del.mutate()}>{t("fuel.delete")}</button>}
           </div>
         )}
