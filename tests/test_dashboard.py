@@ -39,10 +39,31 @@ async def test_stale_speed_not_counted_as_moving(client, seed, session_factory):
     assert d["vehicles_moving"] == 1  # 3 soat oldingi 80 km/soat hisobga olinmaydi
 
 
-async def test_unavailable_metrics_are_null_not_fake(client, seed):
+async def test_today_metrics_are_real_zero_when_empty_and_null_for_super_admin(client, seed):
     h = await auth_header(client, "admin_a@x.uz")
     d = (await client.get("/api/v1/dashboard", headers=h)).json()
-    assert d["distance_today_km"] is None and d["trips_today"] is None and d["new_alerts"] is None
+    assert d["distance_today_km"] == 0 and d["trips_today"] == 0 and d["speed_violations_today"] == 0 and d["new_alerts"] == 0
+    root = (await client.get("/api/v1/dashboard", headers=await auth_header(client, "root@x.uz"))).json()
+    assert root["distance_today_km"] is None and root["trips_today"] is None and root["new_alerts"] is None   # tashkilotsiz: soxta son yo'q
+
+
+async def test_today_metrics_count_events_and_unread_notifications(client, seed, session_factory):
+    from datetime import datetime, timezone
+    from models import Event, Notification, Vehicle
+    async with session_factory() as s:
+        v = Vehicle(organization_id=seed["org_a"], plate_number="DB1AAA")
+        s.add(v)
+        await s.flush()
+        now = datetime.now(timezone.utc)
+        s.add_all([Event(organization_id=seed["org_a"], vehicle_id=v.id, kind="speed_limit", at=now),
+                   Event(organization_id=seed["org_a"], vehicle_id=v.id, kind="ignition_on", at=now)])
+        s.add_all([Notification(organization_id=seed["org_a"], user_id=seed["admin_a"], kind="speed_limit", title="t", body="b", event_at=now),
+                   Notification(organization_id=seed["org_a"], user_id=seed["admin_a"], kind="speed_limit", title="t", body="b", event_at=now, read_at=now)])
+        await s.commit()
+    d = (await client.get("/api/v1/dashboard", headers=await auth_header(client, "admin_a@x.uz"))).json()
+    assert d["speed_violations_today"] == 1 and d["new_alerts"] == 1
+    d = (await client.get("/api/v1/dashboard", headers=await auth_header(client, "admin_b@x.uz"))).json()   # boshqa tashkilot ta'sirlanmaydi
+    assert d["speed_violations_today"] == 0 and d["new_alerts"] == 0
 
 
 async def test_super_admin_sees_all_orgs(client, seed, session_factory):

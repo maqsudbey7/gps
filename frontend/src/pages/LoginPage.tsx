@@ -40,8 +40,9 @@ export default function LoginPage() {
   const input = "mt-1 w-full rounded-lg border border-slate-300 py-2.5 pl-10 pr-3 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100";
   return (
     <div className="flex min-h-screen bg-[#06122f]">
-      <div className="relative hidden flex-1 overflow-hidden bg-[#06122f] lg:block">
-        <div className="absolute inset-x-0 top-24 h-[44%] opacity-95"><GpsHero /></div>
+      <div className="relative hidden flex-1 overflow-hidden bg-[#06122f] lg:block"
+        style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px), radial-gradient(ellipse at 55% 38%, rgba(56,189,248,.20), transparent 60%)", backgroundSize: "48px 48px, 48px 48px, 100% 100%" }}>
+        <div className="absolute inset-x-0 top-20 h-[64%] opacity-100"><GpsHero /></div>
         <div className="absolute inset-0 bg-gradient-to-t from-[#06122f] via-transparent to-[#06122f]/70" />
         <div className="relative z-10 flex h-full flex-col justify-between p-12 text-white">
           <div className="flex items-center gap-3 text-xl font-semibold"><span className="grid h-10 w-10 place-items-center rounded-xl bg-sky-400/20 ring-1 ring-sky-300/40"><Icon name="satellite" size={22} /></span>{t("app.name")}</div>

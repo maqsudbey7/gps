@@ -6,18 +6,22 @@ import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import { useEffect, useRef } from "react";
 import { api } from "../api/client";
 import { todayStr } from "../lib/format";
+import { haversineKm } from "../lib/geo";
 import { type LiveVehicle, STATUS_COLOR, trailColor as colorFor } from "../lib/live";
 
 /** Toshkent kuni chegarasidagi nuqtalar tushib qolmasligi uchun kecha + bugun so'raladi; aniq davr `after` bilan cheklanadi. */
 const dayBefore = () => new Date(new Date(`${todayStr()}T00:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 10);
-const TRAIL_MAX = 600;          // bir transport uchun xotiradagi eng ko'p nuqta
-const TRAIL_MINUTES = 30;       // dastlab bazadan yuklanadigan oxirgi davr
+const TRAIL_MAX = 3000;         // bir transport uchun xotiradagi eng ko'p nuqta (~25 km 25 m qadam bilan)
+const TRAIL_MINUTES = 180;      // dastlab bazadan yuklanadigan oxirgi davr
+const FADE_STEPS = 24;          // tanlangan transport izi shuncha bo'lakka bo'linib, eskisi so'nib boradi
+const OTHER_TRAIL_KM = 1;       // tanlanmagan transportlar uchun qisqa xira iz
 
 interface Props {
   vehicles: LiveVehicle[];
   selectedId: string | null;
   followIds: Set<string>;
   onSelect: (id: string) => void;
+  trailKm?: number;
 }
 
 // OpenStreetMap standart tile serveri: katta yuklamada o'z tile serveri yoki pullik xizmat kerak (buyurtmachi qarori).
@@ -45,14 +49,14 @@ function tooltipNode(v: LiveVehicle): HTMLElement {
   return el;
 }
 
-export default function LiveMap({ vehicles, selectedId, followIds, onSelect }: Props) {
+export default function LiveMap({ vehicles, selectedId, followIds, onSelect, trailKm = 5 }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const cluster = useRef<L.MarkerClusterGroup | null>(null);
   const markers = useRef<Map<string, L.Marker>>(new Map());
   const fitted = useRef(false);
   const trails = useRef<Map<string, L.LatLngTuple[]>>(new Map());
-  const lines = useRef<Map<string, { casing: L.Polyline; line: L.Polyline }>>(new Map());
+  const lines = useRef<Map<string, L.LayerGroup>>(new Map());
   const seeded = useRef<Set<string>>(new Set());
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
@@ -70,20 +74,45 @@ export default function LiveMap({ vehicles, selectedId, followIds, onSelect }: P
     };
   }, []);
 
-  const drawTrail = (id: string, selected: boolean) => {
-    const m = map.current, pts = trails.current.get(id);
-    if (!m || !pts || pts.length < 2) return;
-    const color = colorFor(id);
-    let l = lines.current.get(id);
-    if (!l) {
-      // Oq "ramka" ustiga rangli chiziq: xarita yo'llari ustida ham aniq ko'rinadi
-      const casing = L.polyline(pts, { color: "#ffffff", weight: 9, opacity: 0.9, lineCap: "round", lineJoin: "round", interactive: false }).addTo(m);
-      const line = L.polyline(pts, { color, weight: 5, opacity: 0.95, lineCap: "round", lineJoin: "round", interactive: false }).addTo(m);
-      l = { casing, line };
-      lines.current.set(id, l);
-    } else { l.casing.setLatLngs(pts); l.line.setLatLngs(pts); }
-    l.line.setStyle({ weight: selected ? 6 : 5 });
+  /** Oxirgi `km` kilometrlik qism (oxiridan boshlab masofa yig'iladi). */
+  const tail = (pts: L.LatLngTuple[], km: number): L.LatLngTuple[] => {
+    let acc = 0, k = pts.length - 1;
+    while (k > 0 && acc < km) { acc += haversineKm([pts[k][0], pts[k][1]], [pts[k - 1][0], pts[k - 1][1]]); k -= 1; }
+    return pts.slice(k);
   };
+
+  const drawTrail = (id: string, selected: boolean) => {
+    const m = map.current, all = trails.current.get(id);
+    lines.current.get(id)?.remove();
+    lines.current.delete(id);
+    if (!m || !all || all.length < 2) return;
+    const color = colorFor(id);
+    const g = L.layerGroup();
+    const opts = { lineCap: "round", lineJoin: "round", interactive: false } as const;
+    if (!selected) {
+      const pts = tail(all, OTHER_TRAIL_KM);
+      L.polyline(pts, { color: "#ffffff", weight: 7, opacity: 0.5, ...opts }).addTo(g);
+      L.polyline(pts, { color, weight: 4, opacity: 0.6, ...opts }).addTo(g);
+    } else {
+      // Tanlangan transport: tanlangan km gacha iz, eskirgan qismi asta-sekin shaffoflashib yo'qoladi
+      const pts = tail(all, trailKm);
+      const n = Math.max(1, Math.min(FADE_STEPS, pts.length - 1));
+      const per = (pts.length - 1) / n;
+      for (let i = 0; i < n; i++) {
+        const seg = pts.slice(Math.floor(i * per), Math.min(pts.length, Math.floor((i + 1) * per) + 1));
+        if (seg.length < 2) continue;
+        const a = (i + 1) / n;                        // 0..1: eng eskisi ~0, eng yangisi 1
+        const fade = 0.05 + 0.95 * a * a;
+        L.polyline(seg, { color: "#ffffff", weight: 10, opacity: 0.9 * fade, ...opts }).addTo(g);
+        L.polyline(seg, { color, weight: 6, opacity: fade, ...opts }).addTo(g);
+      }
+    }
+    g.addTo(m);
+    lines.current.set(id, g);
+  };
+
+  // Tanlov yoki iz uzunligi o'zgarganda barcha izlar qayta chiziladi
+  useEffect(() => { for (const id of trails.current.keys()) drawTrail(id, id === selectedId); }, [selectedId, trailKm]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Har transportning oxirgi 30 daqiqalik yo'lini bir marta bazadan yuklaymiz; keyin jonli nuqtalar qo'shiladi
   useEffect(() => {

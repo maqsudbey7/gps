@@ -102,6 +102,7 @@ export default function LivePage() {
   const [filter, setFilter] = useState<LiveStatus | "all">("all");
   const [selected, setSelected] = useState<string | null>(null);
   const [follow, setFollow] = useState<Set<string>>(new Set());
+  const [trailKm, setTrailKm] = useState(5);
 
   const counts = useMemo(() => {
     const c = { all: vehicles.length, online: 0, stale: 0, offline: 0 };
@@ -156,8 +157,14 @@ export default function LivePage() {
         </ul>
         {sel && <Detail v={sel} now={now} onClose={() => setSelected(null)} />}
       </aside>
-      <div className="min-h-[320px] flex-1 overflow-hidden rounded-xl border border-slate-200">
-        <LiveMap vehicles={vehicles} selectedId={selected} followIds={follow} onSelect={setSelected} />
+      <div className="relative min-h-[320px] flex-1 overflow-hidden rounded-xl border border-slate-200">
+        <label className="absolute right-3 top-3 z-[500] flex items-center gap-2 rounded-lg bg-white/95 px-3 py-1.5 text-xs font-medium text-slate-700 shadow">
+          <Icon name="routes" size={14} />{t("live.trail_km")}
+          <select className="rounded border border-slate-300 bg-white px-1 py-0.5" value={trailKm} onChange={(e) => setTrailKm(Number(e.target.value))}>
+            {[1, 3, 5, 10, 25].map((k) => <option key={k} value={k}>{k} {t("unit.km")}</option>)}
+          </select>
+        </label>
+        <LiveMap vehicles={vehicles} selectedId={selected} followIds={follow} onSelect={setSelected} trailKm={trailKm} />
       </div>
     </div>
   );

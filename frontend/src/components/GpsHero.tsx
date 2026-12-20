@@ -3,13 +3,13 @@ export default function GpsHero() {
   const route = "M40 430 C120 400 140 300 230 290 S360 330 420 240 S560 170 600 90";
   const route2 = "M60 120 C140 150 200 120 260 170 S380 230 470 210 S580 260 610 330";
   return (
-    <svg aria-hidden="true" viewBox="0 0 660 520" className="h-full w-full" preserveAspectRatio="xMidYMid meet">
+    <svg aria-hidden="true" viewBox="-120 -20 900 560" className="h-full w-full" preserveAspectRatio="xMidYMid meet">
       <defs>
         <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#ffffff" strokeOpacity="0.07" /></pattern>
         <linearGradient id="trail" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stopColor="#38bdf8" stopOpacity="0" /><stop offset="1" stopColor="#38bdf8" /></linearGradient>
         <radialGradient id="glow"><stop offset="0" stopColor="#38bdf8" stopOpacity="0.55" /><stop offset="1" stopColor="#38bdf8" stopOpacity="0" /></radialGradient>
       </defs>
-      <rect width="660" height="520" fill="url(#grid)" />
+      <rect x="-120" y="-20" width="900" height="560" fill="url(#grid)" />
       {/* shahar "bloklari" */}
       {[[70, 60, 90, 50], [190, 80, 60, 70], [300, 40, 110, 60], [470, 60, 70, 90], [90, 330, 80, 60], [330, 370, 100, 70], [500, 360, 80, 80]].map(([x, y, w, h], i) => (
         <rect key={i} x={x} y={y} width={w} height={h} rx="6" fill="#ffffff" fillOpacity="0.04" stroke="#ffffff" strokeOpacity="0.06" />))}

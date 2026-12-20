@@ -565,5 +565,13 @@
  "adm.env": "Environment",
  "adm.protocols": "Enabled protocols",
  "adm.packets24": "Packets in last 24 h (by result)",
- "nav.admin": "Super Admin"
+ "nav.admin": "Super Admin",
+ "live.trail_km": "Trail length",
+ "dash.alerts": "Recent notifications",
+ "dash.alerts_none": "No new notifications",
+ "dash.fleet": "Fleet status",
+ "dash.fuel_today": "Fuel today",
+ "dash.fuel_none": "No vehicles with a configured fuel sensor",
+ "dash.open_live": "Open live map",
+ "dash.all_alerts": "View all"
 }

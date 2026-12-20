@@ -565,5 +565,13 @@
   "adm.env": "Muhit",
   "adm.protocols": "Yoqilgan protokollar",
   "adm.packets24": "So'nggi 24 soatdagi paketlar (natija bo'yicha)",
-  "nav.admin": "Super Admin"
+  "nav.admin": "Super Admin",
+  "live.trail_km": "Iz uzunligi",
+  "dash.alerts": "Oxirgi bildirishnomalar",
+  "dash.alerts_none": "Yangi bildirishnoma yo'q",
+  "dash.fleet": "Transportlar holati",
+  "dash.fuel_today": "Bugungi yoqilg'i",
+  "dash.fuel_none": "Yoqilg'i datchigi sozlangan transport yo'q",
+  "dash.open_live": "Jonli xaritani ochish",
+  "dash.all_alerts": "Barchasi"
 }
