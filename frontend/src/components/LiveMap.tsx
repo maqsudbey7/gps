@@ -4,7 +4,14 @@ import "leaflet.markercluster";
 import "leaflet.markercluster/dist/MarkerCluster.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import { useEffect, useRef } from "react";
-import { type LiveVehicle, STATUS_COLOR } from "../lib/live";
+import { api } from "../api/client";
+import { todayStr } from "../lib/format";
+import { type LiveVehicle, STATUS_COLOR, trailColor as colorFor } from "../lib/live";
+
+/** Toshkent kuni chegarasidagi nuqtalar tushib qolmasligi uchun kecha + bugun so'raladi; aniq davr `after` bilan cheklanadi. */
+const dayBefore = () => new Date(new Date(`${todayStr()}T00:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 10);
+const TRAIL_MAX = 600;          // bir transport uchun xotiradagi eng ko'p nuqta
+const TRAIL_MINUTES = 30;       // dastlab bazadan yuklanadigan oxirgi davr
 
 interface Props {
   vehicles: LiveVehicle[];
@@ -44,6 +51,9 @@ export default function LiveMap({ vehicles, selectedId, followIds, onSelect }: P
   const cluster = useRef<L.MarkerClusterGroup | null>(null);
   const markers = useRef<Map<string, L.Marker>>(new Map());
   const fitted = useRef(false);
+  const trails = useRef<Map<string, L.LatLngTuple[]>>(new Map());
+  const lines = useRef<Map<string, { casing: L.Polyline; line: L.Polyline }>>(new Map());
+  const seeded = useRef<Set<string>>(new Set());
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
@@ -54,8 +64,43 @@ export default function LiveMap({ vehicles, selectedId, followIds, onSelect }: P
     m.addLayer(c);
     map.current = m;
     cluster.current = c;
-    return () => { m.remove(); map.current = null; cluster.current = null; markers.current.clear(); fitted.current = false; };
+    return () => {
+      m.remove(); map.current = null; cluster.current = null; markers.current.clear(); fitted.current = false;
+      trails.current.clear(); lines.current.clear(); seeded.current.clear();
+    };
   }, []);
+
+  const drawTrail = (id: string, selected: boolean) => {
+    const m = map.current, pts = trails.current.get(id);
+    if (!m || !pts || pts.length < 2) return;
+    const color = colorFor(id);
+    let l = lines.current.get(id);
+    if (!l) {
+      // Oq "ramka" ustiga rangli chiziq: xarita yo'llari ustida ham aniq ko'rinadi
+      const casing = L.polyline(pts, { color: "#ffffff", weight: 9, opacity: 0.9, lineCap: "round", lineJoin: "round", interactive: false }).addTo(m);
+      const line = L.polyline(pts, { color, weight: 5, opacity: 0.95, lineCap: "round", lineJoin: "round", interactive: false }).addTo(m);
+      l = { casing, line };
+      lines.current.set(id, l);
+    } else { l.casing.setLatLngs(pts); l.line.setLatLngs(pts); }
+    l.line.setStyle({ weight: selected ? 6 : 5 });
+  };
+
+  // Har transportning oxirgi 30 daqiqalik yo'lini bir marta bazadan yuklaymiz; keyin jonli nuqtalar qo'shiladi
+  useEffect(() => {
+    const since = new Date(Date.now() - TRAIL_MINUTES * 60_000).toISOString();
+    for (const v of vehicles) {
+      if (v.lat == null || !v.has_device || seeded.current.has(v.vehicle_id)) continue;
+      seeded.current.add(v.vehicle_id);
+      api<{ items: { lat: number; lon: number }[] }>(`/vehicles/${v.vehicle_id}/points?after=${encodeURIComponent(since)}&date_from=${dayBefore()}&date_to=${todayStr()}&limit=${TRAIL_MAX}`)
+        .then((r) => {
+          const hist = r.items.map((p) => [p.lat, p.lon] as L.LatLngTuple);
+          const cur = trails.current.get(v.vehicle_id) ?? [];
+          trails.current.set(v.vehicle_id, [...hist, ...cur].slice(-TRAIL_MAX));
+          drawTrail(v.vehicle_id, v.vehicle_id === selectedId);
+        })
+        .catch(() => { seeded.current.delete(v.vehicle_id); });   // ruxsat yo'q yoki tarmoq xatosi: keyingi yangilanishda qayta uriniladi
+    }
+  }, [vehicles]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Markerlarni yangilash
   useEffect(() => {
@@ -66,6 +111,14 @@ export default function LiveMap({ vehicles, selectedId, followIds, onSelect }: P
       if (v.lat == null || v.lon == null) continue;
       seen.add(v.vehicle_id);
       const ic = icon(v, v.vehicle_id === selectedId);
+      const tr = trails.current.get(v.vehicle_id) ?? [];
+      const last = tr[tr.length - 1];
+      if (!last || last[0] !== v.lat || last[1] !== v.lon) {
+        tr.push([v.lat, v.lon]);
+        if (tr.length > TRAIL_MAX) tr.shift();
+        trails.current.set(v.vehicle_id, tr);
+        drawTrail(v.vehicle_id, v.vehicle_id === selectedId);
+      }
       let mk = markers.current.get(v.vehicle_id);
       if (!mk) {
         mk = L.marker([v.lat, v.lon], { icon: ic, title: v.plate_number });

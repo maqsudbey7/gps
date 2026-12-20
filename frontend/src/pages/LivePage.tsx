@@ -8,7 +8,7 @@ import LiveMap from "../components/LiveMap";
 import { t } from "../i18n";
 import Icon, { type IconName } from "../components/Icon";
 import { formatDateTime, todayStr } from "../lib/format";
-import { type LiveStatus, type LiveVehicle, STATUS_COLOR, ago } from "../lib/live";
+import { type LiveStatus, type LiveVehicle, STATUS_COLOR, ago, trailColor } from "../lib/live";
 import { useLiveFeed } from "../lib/useLiveFeed";
 import { inputCls } from "../components/ui";
 
@@ -146,7 +146,7 @@ export default function LivePage() {
               <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setSelected(v.vehicle_id)}>
                 <Dot s={v.status} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{v.plate_number}</span>
+                  <span className="flex items-center gap-1.5 truncate text-sm font-medium"><span aria-hidden className="inline-block h-1 w-4 rounded-full" style={{ background: trailColor(v.vehicle_id) }} />{v.plate_number}</span>
                   <span className="block truncate text-xs text-slate-500">{v.driver_name ?? v.name ?? "—"}</span>
                 </span>
                 <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${v.status === "online" ? "bg-green-50 text-green-700" : "bg-slate-100 text-slate-600"}`}>{v.status === "online" && v.speed_kmh != null ? `${Math.round(v.speed_kmh)} ${t("unit.kmh")}` : statusLabel(v.status)}</span>

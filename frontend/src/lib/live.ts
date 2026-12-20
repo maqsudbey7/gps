@@ -53,3 +53,7 @@ export function ago(iso: string | null, now: number): string {
 }
 
 export const STATUS_COLOR: Record<LiveStatus, string> = { online: "#16a34a", stale: "#d97706", offline: "#64748b" };
+
+/** Har transport uchun doimiy rang: xaritadagi iz va ro'yxatdagi belgi bir xil bo'lsin. */
+const TRAIL_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#9333ea", "#ea580c", "#0891b2", "#be185d", "#4d7c0f"];
+export const trailColor = (id: string): string => TRAIL_COLORS[Math.abs([...id].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) | 0, 7)) % TRAIL_COLORS.length];
