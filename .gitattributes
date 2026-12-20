@@ -1,0 +1,6 @@
+# Linux konteynerlarida ishlaydigan fayllar har doim LF bilan (Windows'da CRLF bo'lib qolsa "#!/bin/sh\r" xatosi chiqadi)
+*.sh text eol=lf
+Dockerfile text eol=lf
+docker-compose.yml text eol=lf
+deploy/*.conf text eol=lf
+*.sql text eol=lf
