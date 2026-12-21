@@ -8,3 +8,4 @@ reports_data/
 
 load.db*
 dev.db-*
+.pgtest/

@@ -17,7 +17,8 @@ services:
       POSTGRES_USER: navoi
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?kerak}
       POSTGRES_DB: navoi_gps
-    volumes: [pgdata:/var/lib/postgresql/data]
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?kerak}      # ilova roli (superuser emas) paroli: RLS ishlashi uchun
+    volumes: [pgdata:/var/lib/postgresql/data, "./deploy/initdb:/docker-entrypoint-initdb.d:ro"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U navoi -d navoi_gps"]
       interval: 10s
@@ -34,7 +35,9 @@ services:
   migrate:
     build: .
     env_file: .env
-    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://navoi:${POSTGRES_PASSWORD}@postgres:5432/navoi_gps   # migratsiya jadval egasi bilan
+    command: ["sh", "-c", "alembic upgrade head && python scripts/bootstrap.py"]   # jadvallar + birinchi admin (ADMIN_PASSWORD .env dan)
     depends_on:
       postgres: {condition: service_healthy}
     restart: "no"
@@ -70,6 +73,8 @@ services:
   maintenance:
     <<: *app
     command: ["python", "-m", "workers.maintenance"]
+    environment:
+      MAINTENANCE_DATABASE_URL: postgresql+asyncpg://navoi:${POSTGRES_PASSWORD}@postgres:5432/navoi_gps   # partitsiya DDL uchun egasi
   backup:
     image: postgis/postgis:16-3.4      # pg_dump serverga mos versiyada
     restart: unless-stopped
@@ -81,13 +86,12 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
   nginx:
-    image: nginx:1.27-alpine
+    build: {context: ., dockerfile: deploy/nginx.Dockerfile}   # frontend shu yerda quriladi: alohida `npm run build` kerak emas
     restart: unless-stopped
     ports: ["80:80", "443:443"]
     volumes:
       - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./deploy/certs:/etc/nginx/certs:ro
-      - ./frontend/dist:/usr/share/nginx/html:ro
     depends_on:
       backend: {condition: service_healthy}
 volumes:
