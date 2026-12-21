@@ -31,3 +31,6 @@ Qurilmada server manzili = serveringiz IP/domeni, port = protokolga qarab (Telto
 ## Nima ishlashini tekshirish
 `docker compose ps` (hammasi healthy), `https://domen/api/v1/health/ready`.
 Zaxira nusxa: avtomatik (`backups` hajmi, 14 kun); **serverdan tashqariga ko'chirish hali yo'q** — alohida qiling.
+
+## Kichik server rejimi (SMALL_DEPLOY) — 1 CPU / 1 GB serverda ishga tushirilgan
+`SMALL_DEPLOY=1 EMBEDDED_GATEWAY=1 LIVE_BUS=memory` + SQLite: gateway, monitor va hisobotlar API jarayoni ichida (≈70 MB). Systemd: `MemoryMax=330M` (boshqa xizmatlarni himoya qiladi). Caddy: `gps.<ip>.sslip.io`. **Katta yuk va ko'p qurilma uchun EMAS** (SQLite, bitta jarayon); keyin yuqoridagi to'liq Docker tizimiga o'tiladi. Haqiqiy qurilma bilan hali sinalmagan.

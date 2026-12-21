@@ -19,8 +19,8 @@ async def lifespan(app: FastAPI):
     servers = []
     monitor_task = reports_task = None
     if settings.embedded_gateway:
-        if settings.app_env != "development":
-            raise RuntimeError("EMBEDDED_GATEWAY faqat development uchun")
+        if settings.app_env != "development" and not settings.small_deploy:
+            raise RuntimeError("EMBEDDED_GATEWAY faqat development yoki SMALL_DEPLOY=1 uchun")
         from gps_gateway.ingest import IngestService
         from gps_gateway.main import start_servers
         from services.events import EventEngine

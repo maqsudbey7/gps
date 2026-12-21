@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     report_font_regular: str = ""   # ixtiyoriy: kirill harflarini qo'llaydigan TTF yo'li
     report_font_bold: str = ""
     embedded_gateway: bool = False  # FAQAT development: gateway API jarayoni ichida (Redis/Docker'siz sinash uchun)
+    small_deploy: bool = False      # KICHIK SERVER: gateway+monitor+hisobotlar API jarayoni ichida, SQLite, xotira shinasi. Productionda ham ruxsat (bitta server, ~100-200 MB). Katta yuk uchun EMAS.
     live_bus: str = "redis"  # redis | memory (memory faqat dev/test)
 
     @model_validator(mode="after")

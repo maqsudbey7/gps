@@ -15,7 +15,7 @@ import sys
 sys.path.insert(0, os.getcwd())
 
 import models  # noqa: F401
-from database import ServiceSessionLocal
+from database import Base, ServiceSessionLocal, engine
 from models import Organization, Role, User
 from security.passwords import hash_password, validate_strength
 from sqlalchemy import select
@@ -28,6 +28,9 @@ async def run(email: str, root_email: str, password: str, org_name: str, reset: 
     if msg:
         raise SystemExit(f"ADMIN_PASSWORD yaroqsiz: {msg}")
     out: list[str] = []
+    if engine.dialect.name == "sqlite":   # kichik server (SMALL_DEPLOY): alembic PostgreSQL uchun, SQLite jadvallari shu yerda yaratiladi
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
     async with ServiceSessionLocal() as s:
         for code in ROLES:
             if not await s.get(Role, code):
